@@ -7,7 +7,7 @@ for the test suite. Do not copy production data into a preview.
 
 ## Included
 
-- Server-side membership and roles. Owners book a phone reservation and assign
+- Server-side membership and roles via verified existing VidimoSe accounts. Owners book a phone reservation and assign
   staff on their own venue. Staff see only their assigned events, without parent
   contact or payment details, and can update preparation.
 - An atomic SQLite overlap constraint considers alternative package durations and
@@ -35,13 +35,16 @@ role and booking scenarios before enabling a real venue.
 
 ## Operator provisioning and release gates
 
-1. Set up a **separate** preview D1, apply `functions/pilot/001-pilot.sql` and `002-payment-bridge.sql` in order, and
-   provision a synthetic venue, slot schedule, packages and staff. Store an
-   independently generated 32-byte random access code per tester only as its
-   SHA-256 digest in the member row. Never commit or log access codes. Issue
-   via an authorized private channel. Before real venue rollout replace
-   reusable pilot codes with existing verified account identity or individual
-   expiring invitation links, and review revocation/session cleanup.
+1. Set up a **separate** preview D1, apply `functions/pilot/001-pilot.sql`, `002-payment-bridge.sql` and `003-member-email.sql` in order, and
+   provision a synthetic venue, slot schedule, packages and staff. Set each
+   member's verified VidimoSe email and enable `PARTY_PILOT_ACCOUNTS` only for
+   that isolated preview. The server verifies the existing account via
+   `/api/auth/me` and resolves venue/role from its own database, never from
+   browser claims. New staff can use the existing OTP endpoints without
+   creating a family profile. Code login is off unless separately set to true
+   and is reserved for synthetic fixtures (use a unique random code digest per
+   row, with no known plaintext when OTP is the only mode). Do not carry real
+   data or credentials into test runs.
 2. Keep the legacy `PARTNER_DB` out of this pilot. Do not put live data in that
    route until independent authenticated tenant scoping is verified.
 3. Before any anonymous hold is routable, add abuse/rate controls and a verified

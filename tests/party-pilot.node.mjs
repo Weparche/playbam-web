@@ -19,6 +19,7 @@ function fixture(t) {
   sqlite.exec(readFileSync(new URL('../functions/pilot/001-pilot.sql', import.meta.url), 'utf8'))
   sqlite.exec("INSERT INTO pilot_venues VALUES ('v1','igra-test','Igra Test','Testna 1',1),('v2','drugi-test','Drugi Test','Testna 2',1)")
   sqlite.exec(readFileSync(new URL('../functions/pilot/002-payment-bridge.sql', import.meta.url), 'utf8'))
+  sqlite.exec(readFileSync(new URL('../functions/pilot/003-member-email.sql', import.meta.url), 'utf8'))
   const addMember = sqlite.prepare('INSERT INTO pilot_members(id,venue_id,name,role,access_hash) VALUES (?,?,?,?,?)')
   addMember.run('owner','v1','Vlasnik','owner',hash(secrets.owner))
   addMember.run('staff','v1','Animator','staff',hash(secrets.staff))
@@ -34,7 +35,7 @@ function fixture(t) {
     all: async () => ({results:stmt.all(...args)}),
     run: async () => ({meta:stmt.run(...args)}),
   } } } } }
-  const env = { PARTY_PILOT_ENABLED:'true', PARTY_PILOT_DB:db }
+  const env = { PARTY_PILOT_ENABLED:'true', PARTY_PILOT_CODE_LOGIN:'true', PARTY_PILOT_DB:db }
   const request = (path, data, cookie, opts={}) => {
     const headers = {}
     if (cookie) headers.Cookie = cookie
@@ -201,4 +202,21 @@ test('wrong amount never settles a test payment', async t => {
   b.setStatus('paid')
   assert.equal((await (await f.request('receipt',{receipt},undefined,{env:b.env})).json()).status,'review')
   assert.equal(f.sqlite.prepare('SELECT state FROM pilot_bookings').get().state,'held')
+})
+
+test('verified existing account grants only pre-provisioned membership', async t => {
+  const f=fixture(t)
+  f.sqlite.exec("UPDATE pilot_members SET email='worker@example.test' WHERE id='staff'")
+  const env={...f.env,PARTY_PILOT_CODE_LOGIN:'false',PARTY_PILOT_ACCOUNTS:'true',PARTY_PILOT_IDENTITY:{async fetch(url,request){
+    assert.equal(url,'https://api.vidimose.hr/api/auth/me')
+    assert.equal(request.redirect,'error')
+    const email=request.headers.Authorization.endsWith('g') ? 'worker@example.test' : 'unlisted@example.test'
+    return Response.json({email})
+  }}}
+  assert.equal((await f.request('session',{key:secrets.staff},undefined,{env})).status,401)
+  assert.equal((await f.request('session',{accountToken:'unknown-test-token-x'},undefined,{env})).status,401)
+  const r=await f.request('session',{accountToken:'verified-valid-token-g',role:'owner',email:'external@example.test'},undefined,{env})
+  assert.equal(r.status,200)
+  const cookie=r.headers.get('set-cookie').split(';')[0]
+  assert.equal((await (await f.request('day',undefined,cookie,{env})).json()).member.role,'staff')
 })

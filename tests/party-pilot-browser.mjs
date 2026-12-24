@@ -31,7 +31,7 @@ const http=createServer(async (req,res)=>{
       const chunks=[]
       for await (const chunk of req) chunks.push(chunk)
       const result=await onPilotRequest(new Request(url,{method:req.method,headers:req.headers,
-        body:chunks.length?Buffer.concat(chunks):undefined}), {PARTY_PILOT_DB:db,PARTY_PILOT_ENABLED:'true'},
+        body:chunks.length?Buffer.concat(chunks):undefined}), {PARTY_PILOT_DB:db,PARTY_PILOT_ENABLED:'true',PARTY_PILOT_CODE_LOGIN:'true'},
         url.pathname.slice('/api/party-pilot/'.length).split('/'),now)
       res.writeHead(result.status,Object.fromEntries(result.headers))
       res.end(Buffer.from(await result.arrayBuffer()))

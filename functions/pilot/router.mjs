@@ -127,12 +127,31 @@ export async function onPilotRequest(req, env, path, now = Date.now()) {
       const receipt = await checkReceipt(db, env, (await body(req))?.receipt, now)
       return receipt ? answer(receipt) : fail(404,'Potvrda nije dostupna.')
     }
+    if (route === 'access' && req.method === 'GET') return answer({
+      accounts: env.PARTY_PILOT_ACCOUNTS === 'true',
+      codes: env.PARTY_PILOT_CODE_LOGIN === 'true',
+    })
     if (route === 'session' && req.method === 'POST') {
       const data = await body(req)
-      if (!data || typeof data.key !== 'string' || !TOKEN.test(data.key)) return fail(401,'Pristupni kod nije valjan.')
-      const member = await query(db, `SELECT m.id FROM pilot_members m JOIN pilot_venues v ON v.id=m.venue_id
-        WHERE m.access_hash=? AND m.active=1 AND v.enabled=1`, await digest(data.key)).first()
-      if (!member) return fail(401,'Pristupni kod nije valjan.')
+      if (!data) return fail(401,'Prijava nije potvrđena.')
+      let member
+      if (env.PARTY_PILOT_ACCOUNTS === 'true' && typeof data.accountToken === 'string') {
+        if (!/^[A-Za-z0-9._~-]{16,512}$/.test(data.accountToken)) return fail(401,'Prijava nije potvrđena.')
+        const auth = await (env.PARTY_PILOT_IDENTITY ?? { fetch }).fetch('https://api.vidimose.hr/api/auth/me', {
+          headers: { Authorization: 'Bearer ' + data.accountToken, Accept:'application/json' },
+          redirect:'error',
+        })
+        if (!auth.ok) return fail(auth.status === 401 ? 401 : 502,'VidimoSe prijava nije potvrđena.')
+        const identity = await auth.json()
+        const email = str(identity.email,160).toLowerCase()
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(401,'Prijava nije potvrđena.')
+        member = await query(db, `SELECT m.id FROM pilot_members m JOIN pilot_venues v ON v.id=m.venue_id
+          WHERE m.email=? COLLATE NOCASE AND m.active=1 AND v.enabled=1`,email).first()
+      } else if (env.PARTY_PILOT_CODE_LOGIN === 'true' && typeof data.key === 'string' && TOKEN.test(data.key)) {
+        member = await query(db, `SELECT m.id FROM pilot_members m JOIN pilot_venues v ON v.id=m.venue_id
+          WHERE m.access_hash=? AND m.active=1 AND v.enabled=1`, await digest(data.key)).first()
+      }
+      if (!member) return fail(401,'Račun nema pristup ovoj radnoj ploči.')
       const key = token()
       const current = cookieValue(req)
       if (TOKEN.test(current ?? '')) await query(db, 'DELETE FROM pilot_sessions WHERE hash=?', await digest(current)).run()

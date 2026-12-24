@@ -208,10 +208,10 @@ test('wrong amount never settles a test payment', async t => {
 test('verified existing account grants only pre-provisioned membership', async t => {
   const f=fixture(t)
   f.sqlite.exec("UPDATE pilot_members SET email='worker@example.test' WHERE id='staff'")
-  const env={...f.env,PARTY_PILOT_CODE_LOGIN:'false',PARTY_PILOT_ACCOUNTS:'true',PARTY_PILOT_IDENTITY:{async fetch(url,request){
-    assert.equal(url,'https://api.vidimose.hr/api/auth/me')
-    assert.equal(request.redirect,'error')
-    const email=request.headers.Authorization.endsWith('g') ? 'worker@example.test' : 'unlisted@example.test'
+  const env={...f.env,PARTY_PILOT_CODE_LOGIN:'false',PARTY_PILOT_ACCOUNTS:'true',PARTY_PILOT_IDENTITY:{async fetch(request){
+    assert.equal(request.url,'https://api.vidimose.hr/api/auth/me')
+    assert.equal(request.redirect,'manual')
+    const email=request.headers.get('Authorization').endsWith('g') ? 'worker@example.test' : 'unlisted@example.test'
     return Response.json({email})
   }}}
   assert.equal((await f.request('session',{key:secrets.staff},undefined,{env})).status,401)
@@ -225,8 +225,9 @@ test('verified existing account grants only pre-provisioned membership', async t
 test('only booking guardian can sync matching invitation counts; staff see totals without guest identities', async t => {
   const f=fixture(t), b=testBilling(f)
   let time='15:00 - 17:00', count=2
-  b.env.PARTY_PILOT_IDENTITY={async fetch(url, req) {
-    if(url.endsWith('/auth/me')) return Response.json({email:req.headers.Authorization.endsWith('-good')?'parent@example.test':'other@example.test'})
+  b.env.PARTY_PILOT_IDENTITY={async fetch(req) {
+    const url=req.url
+    if(url.endsWith('/auth/me')) return Response.json({email:req.headers.get('Authorization').endsWith('-good')?'parent@example.test':'other@example.test'})
     if(url.endsWith('/my/invitations')) return Response.json({invitations:[
       {id:'inv-test',date:'2027-01-02',time,location:'Igra Test, Testna 1'},
     ]})

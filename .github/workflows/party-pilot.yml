@@ -17,6 +17,10 @@ jobs:
           node-version: '24'
       - run: npm ci
       - run: node --test tests/party-pilot.node.mjs
+      - name: Test account exchange in Workerd
+        run: |
+          npm install --prefix "$RUNNER_TEMP/party-pilot-workerd" --no-audit --no-fund miniflare@4.20260730.0
+          PILOT_MINIFLARE_MODULE="$RUNNER_TEMP/party-pilot-workerd/node_modules/miniflare/dist/src/index.js" node tests/party-pilot-worker.mjs
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: node tests/party-pilot-browser.mjs

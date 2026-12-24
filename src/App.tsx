@@ -23,6 +23,9 @@ const TermsPage = lazyWithRetry(() => import('./pages/TermsPage'))
 const PrivacyPage = lazyWithRetry(() => import('./pages/PrivacyPage'))
 const CookiesPage = lazyWithRetry(() => import('./pages/CookiesPage'))
 
+const PartyTestBookingPage = lazyWithRetry(() => import('./partner/pages/PartnerPilotPage').then(m => ({ default: m.PartyTestBookingPage })))
+const PartyTestReceiptPage = lazyWithRetry(() => import('./partner/pages/PartnerPilotPage').then(m => ({ default: m.PartyTestReceiptPage })))
+const PartnerPilotPage = lazyWithRetry(() => import('./partner/pages/PartnerPilotPage'))
 const PartnerLayout = lazyWithRetry(() => import('./partner/components/layout/PartnerLayout'))
 const PartnerLoginPage = lazyWithRetry(() => import('./partner/pages/PartnerLoginPage'))
 const PartnerDashboardPage = lazyWithRetry(() => import('./partner/pages/PartnerDashboardPage'))
@@ -83,6 +86,9 @@ export default function App() {
             <Route path="/pozivnica-demo" element={<Navigate to="/kreiraj-pozivnicu" replace />} />
             <Route path="/pozivnica/:token" element={<SharedInvitationPage />} />
 
+            <Route path="/partner/pilot-rezervacija/:slug" element={<PartyTestBookingPage />} />
+            <Route path="/partner/pilot-placanje" element={<PartyTestReceiptPage />} />
+            <Route path="/partner/radni-dan" element={<PartnerPilotPage />} />
             <Route
               path="/partner/login"
               element={

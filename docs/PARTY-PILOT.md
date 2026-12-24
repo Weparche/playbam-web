@@ -35,7 +35,7 @@ role and booking scenarios before enabling a real venue.
 
 ## Operator provisioning and release gates
 
-1. Set up a **separate** preview D1, apply `functions/pilot/001-pilot.sql`, `002-payment-bridge.sql` and `003-member-email.sql` in order, and
+1. Set up a **separate** preview D1, apply `functions/pilot/001-pilot.sql`, `002-payment-bridge.sql`, `003-member-email.sql` and `004-rsvp-snapshot.sql` in order, and
    provision a synthetic venue, slot schedule, packages and staff. Set each
    member's verified VidimoSe email and enable `PARTY_PILOT_ACCOUNTS` only for
    that isolated preview. The server verifies the existing account via
@@ -64,10 +64,13 @@ role and booking scenarios before enabling a real venue.
    a browser return, screenshot, checkbox, or price from the client as proof.
    Define handling for payment received after expiry without ever stealing a
    reassigned room. Test payment failure, expiry, duplication, replay, and refund.
-4. Bind published invitation ID to a reservation only after verifying host
-   ownership on the server. Derive RSVP totals from that ID instead of accepting
-   totals from the browser. The current branch only creates a prefilled draft.
-   Personalized songs/videos are a later add-on, after a confirmed booking.
+4. In the paid test receipt, the booking guardian can explicitly link a matching
+   published invitation. The server verifies their account, booking e-mail,
+   invitation ownership, date/time/place and the upstream host summary before
+   storing only aggregate response counts and last-sync time. The organizer
+   can refresh the snapshot; automatic synchronization would require a
+   dedicated upstream event contract. Personalized songs/videos are a
+   later add-on, after a confirmed booking.
 5. Pilot acceptance: two guests cannot hold overlapping slots, failed/expired
    holds free the room, owner and staff views have separate permissions, and
    a confirmed payment is reconciled exactly once. Roll back by disabling

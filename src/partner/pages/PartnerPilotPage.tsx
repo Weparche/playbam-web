@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
-import { sendOtp, verifyOtp } from '../../lib/invitationApi'
+import { getMyInvitations, sendOtp, verifyOtp } from '../../lib/invitationApi'
 import '../styles/pilot.css'
 
 type Member = { name: string; venue: string; slug: string; address: string; role: 'owner' | 'staff' }
@@ -10,7 +10,7 @@ type Booking = {
   id: string; package_name: string; celebrant: string; guest_count: number; prepared: number;
   assigned_member: string | null; room: string; starts_at: number; ends_at: number; addons_json: string;
   guardian_name?: string; guardian_email?: string; total_cents?: number;
-  deposit_cents?: number; payment_state?: string;
+  deposit_cents?: number; payment_state?: string; attending_count: number | null; response_count: number | null; synced_at: number | null;
 }
 type Day = { member: Member; date: string; bookings: Booking[]; team: { id: string; name: string }[] }
 type Slot = { id: string; room: string; starts_at: number; ends_at: number; capacity: number }
@@ -140,6 +140,48 @@ const receiptLabels = {
   expired:'Vrijeme za rezervaciju je isteklo. Termin nije potvrđen.',
   review:'Rezervacija čeka ručnu provjeru. Nemoj ponoviti uplatu.',
 }
+function ReceiptRsvp({ startsAt, endsAt, venue, address }: { startsAt: number; endsAt: number; venue: string; address: string }) {
+  const { session } = useAuth()
+  const [message,setMessage] = useState('')
+  const [error,setError] = useState('')
+  const [busy,setBusy] = useState(false)
+  const [id,setId] = useState('')
+  const [invites,setInvites] = useState<{id:string;title:string}[] | null>(null)
+  if (!session) return <p>Za povezivanje pozivnice i potvrda dolaska prijavi se istim e-mailom koji si koristio za rezervaciju.</p>
+  async function find() {
+    setBusy(true);setError('');setMessage('')
+    try {
+      const result=await getMyInvitations()
+      const compact=(x:string)=>x.normalize('NFC').replace(/\s+/g,' ').trim().toLowerCase()
+      const same=result.invitations.filter(i=>i.date===zagrebDay(startsAt) && compact(i.location)===compact([venue,address].filter(Boolean).join(', ')) &&
+        i.time.includes(time.format(startsAt)) && i.time.includes(time.format(endsAt)))
+      setInvites(same.map(i=>({id:i.id,title:i.title})))
+    } catch (err) { setError(errorText(err)) } finally {setBusy(false)}
+  }
+  async function sync(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!session?.token || !id) return
+    setBusy(true);setError('');setMessage('')
+    try {
+      const result=await request<{attendingCount:number}>('receipt/rsvp',{receipt:sessionStorage.getItem(RECEIPT_KEY),accountToken:session.token,invitationId:id})
+      setMessage(`U raspored je preneseno potvrda dolaska: ${result.attendingCount}.`)
+    } catch (err) {setError(errorText(err))} finally {setBusy(false)}
+  }
+  return <section className="pp-panel" aria-label="Poveži potvrde dolaska">
+    <h2>Potvrde dolaska</h2><p>U raspored šalješ samo ukupan broj potvrda, ne imena gostiju.</p>
+    {!invites && <button type="button" onClick={() => void find()} disabled={busy}>Pronađi objavljenu pozivnicu</button>}
+    {invites?.length === 0 && <p>Nema podudarne pozivnice. Nakon objave vrati se ovdje i osvježi popis.</p>}
+    {invites && <button type="button" onClick={() => void find()} disabled={busy}>Osvježi popis</button>}
+    {!!invites?.length && <form className="pp-fields" onSubmit={sync}>
+      <label>Pozivnica<select value={id} onChange={e=>setId(e.target.value)} required>
+        <option value="">Odaberi pozivnicu</option>{invites.map(x=><option key={x.id} value={x.id}>{x.title}</option>)}
+      </select></label><button type="submit" className="pp-primary" disabled={busy||!id}>Prenesi potvrde u raspored</button>
+    </form>}
+    {message && <p role="status">{message}</p>}
+    {error && <p className="pp-error" role="alert">{error}</p>}
+  </section>
+}
+
 export function PartyTestReceiptPage() {
   const [receipt, setReceipt] = useState<Receipt | null>(null)
   const [error,setError] = useState('')
@@ -167,6 +209,7 @@ export function PartyTestReceiptPage() {
       {link && <Link to={link}>Otvori skicu pozivnice</Link>}
       {!link && <button disabled={busy} type="button" onClick={() => void check()}>Ponovno provjeri</button>}
     </section>
+    {link && !!start && !!finish && <ReceiptRsvp startsAt={start} endsAt={finish} venue={receipt?.venue ?? ''} address={receipt?.address ?? ''} />}
   </div></main>
 }
 
@@ -285,6 +328,7 @@ export default function PartnerPilotPage() {
               <article className="pp-panel pp-party" aria-label={`Proslava: ${b.celebrant}`}>
                 <p className="pp-kicker">{b.room} · {b.guest_count} djece</p>
                 <h3>{b.celebrant} · {b.package_name}</h3>
+                {b.attending_count !== null && b.synced_at !== null && <p>Potvrdilo dolazak: <strong>{b.attending_count}</strong> · {b.response_count} odgovora <small>(osvježeno {slotDay.format(b.synced_at)} u {time.format(b.synced_at)})</small></p>}
                 {extras(b.addons_json).length > 0 && <p>Pripremiti: {extras(b.addons_json).map(x => x.name).join(', ')}</p>}
                 {owner && <div className="pp-owner">
                   <p>{b.guardian_name} · {b.guardian_email}</p>

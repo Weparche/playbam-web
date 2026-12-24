@@ -20,6 +20,7 @@ function fixture(t) {
   sqlite.exec("INSERT INTO pilot_venues VALUES ('v1','igra-test','Igra Test','Testna 1',1),('v2','drugi-test','Drugi Test','Testna 2',1)")
   sqlite.exec(readFileSync(new URL('../functions/pilot/002-payment-bridge.sql', import.meta.url), 'utf8'))
   sqlite.exec(readFileSync(new URL('../functions/pilot/003-member-email.sql', import.meta.url), 'utf8'))
+  sqlite.exec(readFileSync(new URL('../functions/pilot/004-rsvp-snapshot.sql', import.meta.url), 'utf8'))
   const addMember = sqlite.prepare('INSERT INTO pilot_members(id,venue_id,name,role,access_hash) VALUES (?,?,?,?,?)')
   addMember.run('owner','v1','Vlasnik','owner',hash(secrets.owner))
   addMember.run('staff','v1','Animator','staff',hash(secrets.staff))
@@ -219,4 +220,37 @@ test('verified existing account grants only pre-provisioned membership', async t
   assert.equal(r.status,200)
   const cookie=r.headers.get('set-cookie').split(';')[0]
   assert.equal((await (await f.request('day',undefined,cookie,{env})).json()).member.role,'staff')
+})
+
+test('only booking guardian can sync matching invitation counts; staff see totals without guest identities', async t => {
+  const f=fixture(t), b=testBilling(f)
+  let time='15:00 - 17:00', count=2
+  b.env.PARTY_PILOT_IDENTITY={async fetch(url, req) {
+    if(url.endsWith('/auth/me')) return Response.json({email:req.headers.Authorization.endsWith('-good')?'parent@example.test':'other@example.test'})
+    if(url.endsWith('/my/invitations')) return Response.json({invitations:[
+      {id:'inv-test',date:'2027-01-02',time,location:'Igra Test, Testna 1'},
+    ]})
+    if(url.endsWith('/inv-test/host-summary')) return Response.json({invitationId:'inv-test',attendingCount:count,responseCount:4,guestNames:['do not store']})
+    return new Response(null,{status:404})
+  }}
+  const start=await f.request('checkout/igra-test',initial,undefined,{env:b.env})
+  const {receipt}=await start.json()
+  b.setStatus('paid')
+  assert.equal((await (await f.request('receipt',{receipt},undefined,{env:b.env})).json()).status,'confirmed')
+  const sync=(accountToken,invitationId='inv-test')=>f.request('receipt/rsvp',{receipt,accountToken,invitationId,attendingCount:999},undefined,{env:b.env})
+  assert.equal((await sync('valid-token-wrong')).status,403)
+  assert.equal((await sync('valid-token-good','inv-other')).status,409)
+  time='16:00 - 18:00'
+  assert.equal((await sync('valid-token-good')).status,409)
+  time='15:00 - 17:00'
+  assert.equal((await (await sync('valid-token-good')).json()).attendingCount,2)
+  count=4
+  assert.equal((await (await sync('valid-token-good')).json()).attendingCount,4)
+  const owner=await f.login('owner'), staff=await f.login('staff')
+  const day=await (await f.request('day',undefined,owner)).json()
+  assert.equal(await (await f.request('assign/'+day.bookings[0].id,{id:'staff'},owner)).status,200)
+  const dayStaff=await (await f.request('day',undefined,staff)).json()
+  assert.equal(dayStaff.bookings[0].attending_count,4)
+  assert.equal(dayStaff.bookings[0].response_count,4)
+  assert(!JSON.stringify(dayStaff).includes('guestNames'))
 })

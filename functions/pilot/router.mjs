@@ -1,3 +1,4 @@
+import { syncRsvpSnapshot } from './rsvp.mjs'
 import { allowedTraffic, checkoutReady, checkReceipt, openCheckout, releaseFailedCheckout } from './checkout.mjs'
 
 const SESSION = '__Host-vidimose-pilot'
@@ -127,6 +128,12 @@ export async function onPilotRequest(req, env, path, now = Date.now()) {
       const receipt = await checkReceipt(db, env, (await body(req))?.receipt, now)
       return receipt ? answer(receipt) : fail(404,'Potvrda nije dostupna.')
     }
+    if (route === 'receipt/rsvp' && req.method === 'POST') {
+      if (!checkoutReady(env, req)) return fail(404, 'Povezivanje nije uključeno.')
+      if (!await allowedTraffic(env, req)) return fail(429,'Pokušaj ponovno kasnije.')
+      const result=await syncRsvpSnapshot(db,env,await body(req),now)
+      return result.status === 200 ? answer(result) : fail(result.status,result.error)
+    }
     if (route === 'access' && req.method === 'GET') return answer({
       accounts: env.PARTY_PILOT_ACCOUNTS === 'true',
       codes: env.PARTY_PILOT_CODE_LOGIN === 'true',
@@ -172,8 +179,9 @@ export async function onPilotRequest(req, env, path, now = Date.now()) {
           new Date(date).toISOString().slice(0,10) !== date) return fail(400,'Neispravan datum.')
       const utc = Date.parse(date), owner = member.role === 'owner'
       const rows = await all(query(db, `SELECT b.id,b.package_name,b.addons_json,b.celebrant,b.guest_count,b.prepared,b.assigned_member,
-        s.room,s.starts_at,s.ends_at ${owner ? ',b.guardian_name,b.guardian_email,b.total_cents,b.deposit_cents,b.payment_state' : ''}
+        s.room,s.starts_at,s.ends_at,r.attending_count,r.response_count,r.synced_at ${owner ? ',b.guardian_name,b.guardian_email,b.total_cents,b.deposit_cents,b.payment_state' : ''}
         FROM pilot_bookings b JOIN pilot_slots s ON b.slot_id=s.id AND s.venue_id=b.venue_id
+        LEFT JOIN pilot_rsvp_snapshots r ON r.booking_id=b.id
         WHERE b.venue_id=? AND b.state='confirmed' AND s.starts_at>=? AND s.starts_at<?
         ${owner ? '' : 'AND b.assigned_member=?'} ORDER BY s.starts_at,b.id`,
         member.venue_id, utc-3_600_000*3, utc+86_400_000, ...(owner ? [] : [member.id])))

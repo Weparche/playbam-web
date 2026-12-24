@@ -9,6 +9,7 @@ import { onPilotRequest } from '../functions/pilot/router.mjs'
 
 const sqlite = new DatabaseSync(':memory:')
 sqlite.exec(readFileSync('functions/pilot/001-pilot.sql','utf8'))
+sqlite.exec(readFileSync('functions/pilot/004-rsvp-snapshot.sql','utf8'))
 const now = Date.parse('2027-01-02T10:00:00Z')
 const start = Date.parse('2027-01-02T14:00:00Z')
 const access = { owner:'a'.repeat(64), staff:'b'.repeat(64) }

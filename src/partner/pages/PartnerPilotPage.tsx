@@ -297,6 +297,8 @@ export default function PartnerPilotPage() {
   const { session } = useAuth()
   const [methods, setMethods] = useState<{ accounts: boolean; codes: boolean } | null>(null)
   const [pendingEmail, setPendingEmail] = useState('')
+  const [useEmail, setUseEmail] = useState(false)
+  const resumeAccount = !!session?.token && !useEmail && !pendingEmail
   const [data, setData] = useState<Day | null>(null)
   const [mode, setMode] = useState<'loading' | 'locked' | 'ready' | 'off' | 'error'>('loading')
   const [date, setDate] = useState('')
@@ -338,7 +340,7 @@ export default function PartnerPilotPage() {
     const fd = new FormData(event.currentTarget)
     setBusy('session'); setError('')
     try {
-      if (session?.token && !pendingEmail) {
+      if (resumeAccount && session) {
         await request('session', { accountToken: session.token })
         await load()
       } else if (!pendingEmail) {
@@ -350,6 +352,7 @@ export default function PartnerPilotPage() {
         setPendingEmail(''); await load()
       }
     } catch (err) {
+      if (resumeAccount && err instanceof PilotError && err.code === 401) setUseEmail(true)
       setError(err instanceof PilotError ? err.message : 'Ne mogu potvrditi prijavu. Provjeri kod i pokušaj ponovno.')
     } finally { setBusy('') }
   }
@@ -385,10 +388,11 @@ export default function PartnerPilotPage() {
       {mode === 'error' && <button onClick={() => { setError(''); setMode('loading'); void load(date) }}>Pokušaj ponovno</button>}
       {mode === 'locked' && methods?.accounts && <form className="pp-panel pp-login" onSubmit={account}>
         <h2>Prijava za tim</h2>
-        {!session && !pendingEmail && <label>E-mail radnog računa<input name="workEmail" type="email" autoComplete="email" required /></label>}
+        {!resumeAccount && !pendingEmail && <label>E-mail radnog računa<input name="workEmail" type="email" autoComplete="email" required /></label>}
         {pendingEmail && <label>Jednokratni kod s e-maila<input name="otp" type="text" inputMode="numeric" autoComplete="one-time-code" minLength={6} maxLength={6} pattern="[0-9]{6}" required /></label>}
-        <button disabled={!!busy} className="pp-primary">{busy ? 'Pričekaj…' : session && !pendingEmail ? 'Nastavi VidimoSe računom' : pendingEmail ? 'Potvrdi kod' : 'Pošalji kod za prijavu'}</button>
-        {pendingEmail && <button type="button" disabled={!!busy} onClick={() => setPendingEmail('')}>Promijeni e-mail</button>}
+        <button disabled={!!busy} className="pp-primary">{busy ? 'Pričekaj…' : resumeAccount ? 'Nastavi VidimoSe računom' : pendingEmail ? 'Potvrdi kod' : 'Pošalji kod za prijavu'}</button>
+        {resumeAccount && <button type="button" disabled={!!busy} onClick={() => {setUseEmail(true);setError('')}}>Prijavi se e-mailom i novim kodom</button>}
+        {pendingEmail && <button type="button" disabled={!!busy} onClick={() => {setPendingEmail('');setError('')}}>Promijeni e-mail</button>}
       </form>}
       {mode === 'locked' && !methods && <p role="status">Učitavam prijavu…</p>}
       {mode === 'locked' && methods && !methods.accounts && !methods.codes && <p className="pp-panel">Prijava za ovu radnu ploču nije uključena.</p>}

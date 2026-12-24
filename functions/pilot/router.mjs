@@ -1,3 +1,4 @@
+import { fetchPilotIdentity } from './identity.mjs'
 import { syncRsvpSnapshot } from './rsvp.mjs'
 import { allowedTraffic, checkoutReady, checkReceipt, openCheckout, releaseFailedCheckout } from './checkout.mjs'
 
@@ -155,12 +156,16 @@ export async function onPilotRequest(req, env, path, now = Date.now()) {
       let member
       if (env.PARTY_PILOT_ACCOUNTS === 'true' && typeof data.accountToken === 'string') {
         if (!/^[A-Za-z0-9._~-]{16,512}$/.test(data.accountToken)) return fail(401,'Prijava nije potvrđena.')
-        const auth = await (env.PARTY_PILOT_IDENTITY ?? { fetch }).fetch('https://api.vidimose.hr/api/auth/me', {
-          headers: { Authorization: 'Bearer ' + data.accountToken, Accept:'application/json' },
-          redirect:'error',
-        })
-        if (!auth.ok) return fail(auth.status === 401 ? 401 : 502,'VidimoSe prijava nije potvrđena.')
-        const identity = await auth.json()
+        let auth
+        try {
+          auth = await fetchPilotIdentity(env, '/api/auth/me', data.accountToken)
+        } catch {
+          return fail(502,'Ne mogu provjeriti račun. Pokušaj ponovno za trenutak.')
+        }
+        if (auth.status === 401) return fail(401,'Prijava je istekla. Zatraži novi kod za prijavu.')
+        if (!auth.ok) return fail(502,'Ne mogu provjeriti račun. Pokušaj ponovno za trenutak.')
+        const identity = await auth.json().catch(() => null)
+        if (!identity || typeof identity.email !== 'string') return fail(502,'VidimoSe nije mogao potvrditi račun.')
         const email = str(identity.email,160).toLowerCase()
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(401,'Prijava nije potvrđena.')
         member = await query(db, `SELECT m.id FROM pilot_members m JOIN pilot_venues v ON v.id=m.venue_id

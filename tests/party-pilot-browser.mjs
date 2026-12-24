@@ -9,6 +9,7 @@ import { onRequest } from '../functions/api/party-pilot/[[path]].js'
 
 const sqlite = new DatabaseSync(':memory:')
 sqlite.exec(readFileSync('functions/pilot/001-pilot.sql','utf8'))
+sqlite.exec(readFileSync('functions/pilot/003-member-email.sql','utf8'))
 sqlite.exec(readFileSync('functions/pilot/004-rsvp-snapshot.sql','utf8'))
 const today = Date.now()
 const start = new Date(today+14*86_400_000)
@@ -23,6 +24,7 @@ const digest = x => createHash('sha256').update(x).digest('hex')
 sqlite.exec("INSERT INTO pilot_venues VALUES ('v1','igra-test','Igra Test','Testna 1',1)")
 sqlite.prepare('INSERT INTO pilot_members(id,venue_id,name,role,access_hash) VALUES (?,?,?,?,?)').run('owner','v1','Vlasnik','owner',digest(access.owner))
 sqlite.prepare('INSERT INTO pilot_members(id,venue_id,name,role,access_hash) VALUES (?,?,?,?,?)').run('staff','v1','Animator Test','staff',digest(access.staff))
+sqlite.exec("UPDATE pilot_members SET email='test-owner@example.test' WHERE id='owner'")
 sqlite.exec("INSERT INTO pilot_packages VALUES ('p1','v1','Paket A',120,12000,8,500,3000,1)")
 sqlite.exec("INSERT INTO pilot_addons VALUES ('dec','v1','Dekoracija',1500,1)")
 sqlite.prepare('INSERT INTO pilot_slots VALUES (?,?,?,?,?,?,?,1)').run('slot1','v1','Soba A',start.getTime(),start.getTime()+120*60_000,start.getTime()+150*60_000,20)
@@ -37,8 +39,17 @@ const http=createServer(async (req,res)=>{
     if(url.pathname.startsWith('/api/party-pilot/')){
       const chunks=[]
       for await (const chunk of req) chunks.push(chunk)
+      const accountCase = req.headers['x-vidimose-test-existing-account'] === '1'
+      const env={PARTY_PILOT_DB:db,PARTY_PILOT_ENABLED:'true',
+        PARTY_PILOT_CODE_LOGIN:accountCase?'false':'true', PARTY_PILOT_ACCOUNTS:accountCase?'true':'false',
+        PARTY_PILOT_IDENTITY:{fetch:async r=>{
+          assert.equal(r.url,'https://api.vidimose.hr/api/auth/me')
+          const valid=r.headers.get('Authorization')==='Bearer fixture-browser-owner-valid'
+          return valid ? Response.json({ email:'test-owner@example.test' }) : Response.json({}, {status:401})
+        }},
+      }
       const result=await onRequest({request:new Request(url,{method:req.method,headers:req.headers,
-        body:chunks.length?Buffer.concat(chunks):undefined}), env:{PARTY_PILOT_DB:db,PARTY_PILOT_ENABLED:'true',PARTY_PILOT_CODE_LOGIN:'true'},
+        body:chunks.length?Buffer.concat(chunks):undefined}), env,
         params:{path:url.pathname.slice('/api/party-pilot/'.length).split('/')}})
       res.writeHead(result.status,Object.fromEntries(result.headers))
       res.end(Buffer.from(await result.arrayBuffer()))
@@ -116,6 +127,24 @@ try {
   await staff.getByRole('button',{name:'Spremno',pressed:true}).waitFor()
   await staff.getByRole('button',{name:'Odjava'}).click()
   await staff.getByRole('heading',{name:'Prijava za tim'}).waitFor()
+  for (const token of ['fixture-browser-owner-valid','fixture-browser-owner-expired']) {
+    const account=await browser.newPage({locale:'hr-HR',viewport:{width:390,height:720},
+      extraHTTPHeaders:{'x-vidimose-test-existing-account':'1'}})
+    await account.route(url=>url.origin!==base,route=>route.abort())
+    await account.addInitScript(token=>localStorage.setItem('vidimose-session',JSON.stringify({
+      token,email:'test-owner@example.test',displayName:'Test user',
+    })),token)
+    await account.goto(base+'/partner/radni-dan')
+    await account.getByRole('button',{name:'Nastavi VidimoSe računom'}).click()
+    if (token.endsWith('valid')) {
+      await account.getByRole('button',{name:'Paketi i termini'}).waitFor()
+    } else {
+      await account.getByRole('alert').getByText('Prijava je istekla.',{exact:false}).waitFor()
+      await account.getByLabel('E-mail radnog računa').waitFor()
+      await account.getByRole('button',{name:'Pošalji kod za prijavu'}).waitFor()
+    }
+    await account.close()
+  }
   console.log('PASS: real browser + pilot handler + SQLite; owner booking, staff permissions and preparation, invitation handoff, 320/390/1280 widths')
 } finally {
   await browser?.close()

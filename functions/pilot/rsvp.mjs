@@ -1,3 +1,5 @@
+import { fetchPilotIdentity } from './identity.mjs'
+
 const compact = value => String(value ?? '').normalize('NFC').replace(/\s+/g,' ').trim().toLowerCase()
 const HEX = /^[0-9a-f]{64}$/
 const ID = /^[A-Za-z0-9_-]{1,100}$/
@@ -27,11 +29,8 @@ export async function syncRsvpSnapshot(db, env, data, now) {
     JOIN pilot_venues v ON v.id=b.venue_id WHERE b.receipt_hash=? AND v.enabled=1 AND b.state='confirmed'
     AND b.payment_state='settled'`,digest).first()
   if (!b) return {status:404,error:'Potvrđena rezervacija nije dostupna.'}
-  const scoped=env.PARTY_PILOT_IDENTITY ?? {fetch}
   const upstream=async path=>{
-    const res=await scoped.fetch('https://api.vidimose.hr'+path,{
-      headers:{ Authorization:'Bearer '+data.accountToken,Accept:'application/json'},redirect:'error',
-    })
+    const res=await fetchPilotIdentity(env,path,data.accountToken)
     return res.ok ? res.json() : null
   }
   const identity=await upstream('/api/auth/me')

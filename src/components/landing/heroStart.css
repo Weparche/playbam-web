@@ -1,0 +1,47 @@
+.ew-landing .ew-hero__grid {
+  row-gap: 20px;
+}
+.ew-hero__create {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+  min-width: 0;
+}
+.ew-hero__formats {
+  color: #594638;
+  font-size: .82rem;
+  line-height: 1.4;
+}
+.ew-landing .ew-hero__social {
+  color: #594638;
+  margin: 0;
+}
+@media (min-width: 920px) {
+  .ew-hero__example {
+    grid-area: 1 / 2 / span 2;
+    align-self: center;
+  }
+  .ew-hero__intro { align-self: end; }
+  .ew-landing .ew-hero__social { align-self: start; }
+}
+@media (max-width: 919px) {
+  .ew-landing .ew-hero { padding-block: 22px 36px; min-height: 0; }
+  .ew-landing .ew-hero__eyebrow { margin-bottom: 12px; }
+  .ew-landing .ew-hero__title { margin-bottom: 12px; }
+  .ew-landing .ew-hero__sub { margin-bottom: 16px; font-size: 16px; }
+  .ew-landing .ew-hero__ctas { gap: 9px 16px; }
+  .ew-landing .ew-hero__ctas .ew-btn-primary { padding: 12px 20px; font-size: 16px; }
+  .ew-landing .ew-hero__venue-pill { padding: 7px 12px; min-height: 44px; }
+  .ew-landing .ew-hero__venue-avatar { width: 25px; height: 25px; }
+  .ew-hero__example { margin: 0 auto 54px; width: min(100%, 340px); }
+  .ew-landing .ew-hero__social { text-align: center; }
+}
+.ew-landing .ew-hero-visual__caption,
+.ew-landing .ew-hero-visual__dot { color: #594638; }
+@media (prefers-reduced-motion: reduce) {
+  .ew-landing .ew-hero-visual__preview { transition: none; }
+}
+
+/* Preserve the warm palette while meeting contrast on the tinted panels. */
+.ew-landing { --color-text-tertiary: #6b523d; }
+.ew-landing .ew-testimonial-card__monogram { color: #372315; }

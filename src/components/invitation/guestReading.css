@@ -1,0 +1,124 @@
+/* A guest invitation flows with its content. Editor and print layouts retain fixed coordinates. */
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__frame--storybook {
+  max-width: min(440px, 100%);
+  container-type: inline-size;
+  aspect-ratio: auto;
+  min-height: 0;
+  background: #f7efe3;
+  box-shadow: 0 12px 30px rgba(58, 35, 18, .13);
+}
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__image--storybook {
+  height: clamp(240px, 94cqw, 390px);
+  object-position: center 8%;
+  mask-image: linear-gradient(#000 76%, transparent 100%);
+}
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__content--storybook {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  height: auto;
+  min-width: 0;
+  gap: 12px;
+  padding: 14px clamp(10px, 4cqw, 20px) 20px;
+}
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__logo,
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__titleWrap--storybook,
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__infoBlock,
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__rsvpBlock--storybook,
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__accessCard {
+  position: static;
+  inset: auto;
+  transform: none;
+  min-width: 0;
+}
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__logo {
+  width: 76px;
+  height: auto;
+  object-fit: contain;
+}
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__titleWrap--storybook {
+  width: 100%;
+  max-width: 100%;
+  margin: 0 0 clamp(104px, 38cqw, 162px);
+}
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__title--storybook {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #fffaf3;
+  line-height: 1.18;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pb-inviteHero.pb-inviteHero--guestReading :is(
+  .pb-inviteHero__title--storybook,
+  .pb-inviteHero__message--storybook,
+  .pb-inviteHero__rsvpTitle--storybook,
+  .pb-inviteHero__infoValue,
+  .pb-inviteHero__venueHint,
+  .pb-inviteHero__infoIcon
+) {
+  color: #2e2018;
+  -webkit-text-fill-color: currentColor;
+  -webkit-text-stroke: 0 transparent;
+  text-shadow: none;
+  filter: none;
+}
+.pb-inviteHero.pb-inviteHero--guestReading :is(.pb-inviteHero__infoBlock, .pb-inviteHero__rsvpBlock--storybook, .pb-inviteHero__accessCard) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: clamp(11px, 4cqw, 17px);
+  border: 1px solid #e6d5c3;
+  border-radius: 16px;
+  background: #fffaf3;
+}
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__infoBlock { justify-items: stretch; gap: 8px; }
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__infoRow {
+  justify-content: flex-start;
+  align-items: flex-start;
+  justify-self: stretch;
+  min-width: 0;
+  margin: 0;
+  transform: none;
+}
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__infoIcon { flex: 0 0 1.25rem; height: 1.25rem; width: 1.25rem; margin: 0; transform: none; }
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__infoVenueWrap { justify-items: start; text-align: left; }
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__infoValue { text-align: left; overflow-wrap: anywhere; }
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__venueHint { color: #763921; text-decoration: underline; line-height: 1.3; }
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__message--storybook {
+  width: 100%;
+  margin: 3px 0 0;
+  padding-top: 9px;
+  border-top: 1px solid #e6d5c3;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  transform: none;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__rsvpBlock--storybook { gap: 9px; }
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__rsvpHint--storybook { max-width: 32ch; color: #645240; font-weight: 600; }
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__rsvpButtons--storybook {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+.pb-inviteHero.pb-inviteHero--guestReading .pb-rsvpBtn--storybook {
+  grid-column: auto;
+  width: 100%;
+  min-height: 46px;
+  color: #3c2b21;
+}
+.pb-inviteHero.pb-inviteHero--guestReading .pb-rsvpBtn--storybook .pb-rsvpBtn__emoji { font-size: 1.25rem; }
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__accessTitle,
+.pb-inviteHero.pb-inviteHero--guestReading .pb-inviteHero__accessText {
+  width: auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: #514035;
+}

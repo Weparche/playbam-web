@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 
 import Footer from '../components/landing/Footer'
@@ -6,6 +6,8 @@ import Navbar from '../components/landing/Navbar'
 import ImageLightbox from '../components/ui/ImageLightbox'
 import { REGIONS, regionForCity, venues } from '../lib/landing-data'
 import { googlePhotoUris, useGooglePlaceEnrichment } from '../lib/useGooglePlaceEnrichment'
+
+import '../styles/venue-detail.css'
 
 const amenityIcons: Record<string, string> = {
   Parking: '🅿',
@@ -62,6 +64,7 @@ export default function VenueDetailPage() {
     [googlePlace, venue],
   )
 
+  const galleryRef = useRef<HTMLDivElement>(null)
   const [activePhoto, setActivePhoto] = useState(0)
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
   const activePhotoIndex = allPhotos.length > 0 ? Math.min(activePhoto, allPhotos.length - 1) : 0
@@ -76,16 +79,29 @@ export default function VenueDetailPage() {
   }, [allPhotos.length])
 
   useLayoutEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [slug])
+
+  useLayoutEffect(() => {
     if (allPhotos.length === 0) return
-    const mq = window.matchMedia('(min-width: 900px)')
-    const selector = mq.matches
+    const vertical = window.matchMedia('(min-width: 900px)').matches
+    const selector = vertical
       ? `.ew-vd-viewer__rail button[data-vd-index="${activePhotoIndex}"]`
       : `.ew-vd-viewer__mobile-scroll button[data-vd-index="${activePhotoIndex}"]`
-    document.querySelector<HTMLElement>(selector)?.scrollIntoView({
-      block: 'nearest',
-      inline: 'nearest',
-      behavior: 'smooth',
-    })
+    const thumb = galleryRef.current?.querySelector<HTMLElement>(selector)
+    const scroller = thumb?.parentElement
+    if (!thumb || !scroller) return
+
+    // Reveal the thumbnail inside its strip without scrolling the whole page.
+    const item = thumb.getBoundingClientRect()
+    const frame = scroller.getBoundingClientRect()
+    const start = vertical ? item.top - frame.top : item.left - frame.left
+    const end = vertical ? item.bottom - frame.bottom : item.right - frame.right
+    const offset = start < 0 ? start : Math.max(0, end)
+    if (!offset) return
+
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+    scroller.scrollBy(vertical ? { top: offset, behavior } : { left: offset, behavior })
   }, [activePhotoIndex, allPhotos.length])
 
   if (!venue) return <Navigate to="/igraonice" replace />
@@ -97,7 +113,11 @@ export default function VenueDetailPage() {
   const displayedReviewCount = venue.skipGooglePlaces ? venue.reviewCount : (googlePlace?.reviewCount ?? venue.reviewCount)
   const displayedAddress = venue.skipGooglePlaces ? venue.address : (googlePlace?.address ?? venue.address)
   const displayedPhone = venue.skipGooglePlaces ? venue.phone : (googlePlace?.phone ?? venue.phone)
+  const phoneHref = displayedPhone?.trim() ? `tel:${displayedPhone.replace(/\s/g, '')}` : null
+  const invitationPath = `/kreiraj-pozivnicu?${new URLSearchParams({ igraonica: venue.name, adresa: displayedAddress })}`
   const displayedWebsite = venue.skipGooglePlaces ? venue.website : (googlePlace?.website ?? venue.website)
+  const availabilityHref = phoneHref ?? displayedWebsite ?? '#kontakt-i-lokacija'
+  const availabilityExternal = !phoneHref && Boolean(displayedWebsite)
   const displayedMapsUrl = venue.skipGooglePlaces
     ? (venue.googleMapsUri ?? `https://maps.google.com/?q=${encodeURIComponent(venue.address)}`)
     : (venue.googleMapsUri ?? googlePlace?.googleMapsUri ?? `https://maps.google.com/?q=${encodeURIComponent(venue.address)}`)
@@ -126,8 +146,39 @@ export default function VenueDetailPage() {
           </div>
         </div>
 
+        <div className="ew-container ew-vd-profileHeader">
+          <div className="ew-vd-header">
+            <div>
+              <h1 className="ew-h2 ew-vd-title">{venue.name}</h1>
+              <div className="ew-vd-meta">
+                <span className="ew-vd-meta__stars" aria-label={`Ocjena ${displayedRating}`}>
+                  {'★'.repeat(Math.round(displayedRating))}{'☆'.repeat(5 - Math.round(displayedRating))}
+                </span>
+                <span className="ew-vd-meta__rating">{displayedRating.toFixed(1)}</span>
+                <span className="ew-vd-meta__reviews">({displayedReviewCount} recenzija)</span>
+                <span className="ew-vd-meta__sep">·</span>
+                <span className="ew-vd-meta__age">Dob {venue.ageRange} god.</span>
+                <span className="ew-vd-meta__sep">·</span>
+                <span className="ew-vd-meta__city">{venue.city}</span>
+              </div>
+            </div>
+          </div>
+          <div className="ew-vd-mobileQuick">
+            <p>Od <strong>{venue.pricePerChild} €</strong> po djetetu</p>
+            <a
+              href={availabilityHref}
+              target={availabilityExternal ? '_blank' : undefined}
+              rel={availabilityExternal ? 'noopener noreferrer' : undefined}
+              className="ew-btn-primary"
+            >
+              {phoneHref || displayedWebsite ? 'Provjeri termin s igraonicom' : 'Vidi kontakt i lokaciju'}
+            </a>
+            <small>Termin dogovaraš izravno s igraonicom.</small>
+          </div>
+        </div>
+
         {/* Photo viewer: desktop — side rails + square center; mobile — horizontal strip */}
-        <div className="ew-vd-viewer">
+        <div ref={galleryRef} className="ew-vd-viewer">
           <div className="ew-container ew-vd-viewer__inner">
             <div className="ew-vd-viewer__rail ew-vd-viewer__rail--left">
               {leftIndices.map(i => (
@@ -204,24 +255,6 @@ export default function VenueDetailPage() {
             {/* Main content */}
             <div className="ew-vd-main">
 
-              {/* Header */}
-              <div className="ew-vd-header">
-                <div>
-                  <h1 className="ew-h2 ew-vd-title">{venue.name}</h1>
-                  <div className="ew-vd-meta">
-                    <span className="ew-vd-meta__stars" aria-label={`Ocjena ${displayedRating}`}>
-                      {'★'.repeat(Math.round(displayedRating))}{'☆'.repeat(5 - Math.round(displayedRating))}
-                    </span>
-                    <span className="ew-vd-meta__rating">{displayedRating.toFixed(1)}</span>
-                    <span className="ew-vd-meta__reviews">({displayedReviewCount} recenzija)</span>
-                    <span className="ew-vd-meta__sep">·</span>
-                    <span className="ew-vd-meta__age">Dob {venue.ageRange} god.</span>
-                    <span className="ew-vd-meta__sep">·</span>
-                    <span className="ew-vd-meta__city">{venue.city}</span>
-                  </div>
-                </div>
-              </div>
-
               {/* Description */}
               <p className="ew-vd-desc">{venue.description}</p>
 
@@ -263,19 +296,24 @@ export default function VenueDetailPage() {
                           </li>
                         ))}
                       </ul>
-                      <Link
-                        to={`/kreiraj-pozivnicu?igraonica=${encodeURIComponent(venue.name)}&paket=${encodeURIComponent(pkg.name)}`}
-                        className={i === 1 ? 'ew-btn-primary' : 'ew-btn-secondary'}
-                      >
-                        Kreiraj pozivnicu s ovim paketom
-                      </Link>
+                      {(phoneHref || displayedWebsite) && (
+                        <a
+                          href={availabilityHref}
+                          target={availabilityExternal ? '_blank' : undefined}
+                          rel={availabilityExternal ? 'noopener noreferrer' : undefined}
+                          className={i === 1 ? 'ew-btn-primary' : 'ew-btn-secondary'}
+                          aria-label={`Raspitaj se za paket ${pkg.name}`}
+                        >
+                          Raspitaj se za paket
+                        </a>
+                      )}
                     </div>
                   ))}
                 </div>
               </section>
 
               {/* Contact */}
-              <section className="ew-vd-section">
+              <section id="kontakt-i-lokacija" className="ew-vd-section">
                 <h2 className="ew-vd-section__title">Kontakt i lokacija</h2>
                 <div className="ew-vd-contact">
                   <div className="ew-vd-contact__row">
@@ -296,7 +334,7 @@ export default function VenueDetailPage() {
                     <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
                       <path d="M3 5a2 2 0 0 1 2-2h2l2 4-2 2a12 12 0 0 0 4 4l2-2 4 2v2a2 2 0 0 1-2 2C7 17 3 13 3 7V5z" stroke="currentColor" strokeWidth="1.5"/>
                     </svg>
-                    <a href={`tel:${displayedPhone.replace(/\s/g, '')}`} className="ew-vd-contact__link">
+                    <a href={phoneHref ?? undefined} className="ew-vd-contact__link">
                       {displayedPhone}
                     </a>
                   </div>
@@ -374,13 +412,19 @@ export default function VenueDetailPage() {
                 <div className="ew-vd-sidebar__divider" />
 
                 <p className="ew-vd-sidebar__hint">
-                  Rezerviraj termin i pošalji pozivnicu — sve u 5 minuta.
+                  Termin dogovaraš izravno s igraonicom. Izrada pozivnice ne rezervira termin.
                 </p>
 
-                <Link
-                  to={`/kreiraj-pozivnicu?igraonica=${encodeURIComponent(venue.name)}&adresa=${encodeURIComponent(displayedAddress)}`}
-                  className="ew-btn-primary ew-vd-sidebar__cta"
+                <a
+                  href={availabilityHref}
+                  target={availabilityExternal ? '_blank' : undefined}
+                  rel={availabilityExternal ? 'noopener noreferrer' : undefined}
+                  className="ew-btn-primary ew-vd-sidebar__cta ew-vd-sidebar__availability"
                 >
+                  {phoneHref || displayedWebsite ? 'Provjeri termin s igraonicom' : 'Vidi kontakt i lokaciju'}
+                </a>
+
+                <Link to={invitationPath} className="ew-btn-secondary ew-vd-sidebar__cta">
                   Kreiraj pozivnicu s ovom lokacijom
                 </Link>
 
@@ -390,7 +434,7 @@ export default function VenueDetailPage() {
                   <span>👥 do {venue.maxChildren} djece</span>
                 </div>
 
-                <a href={`tel:${displayedPhone.replace(/\s/g, '')}`} className="ew-vd-sidebar__phone">
+                <a href={phoneHref ?? undefined} className="ew-vd-sidebar__phone">
                   {displayedPhone}
                 </a>
 
@@ -445,10 +489,10 @@ export default function VenueDetailPage() {
           <div className="ew-container ew-vd-bottom-cta__inner">
             <div>
               <h2 className="ew-h3">Sviđa ti se {venue.name}?</h2>
-              <p className="ew-body-lg">Napravi pozivnicu za ovaj prostor i podijeli je s gostima za manje od 2 minute.</p>
+              <p className="ew-body-lg">Kad dogovoriš termin s igraonicom, izradi pozivnicu s već unesenim nazivom prostora i adresom.</p>
             </div>
             <Link
-              to={`/kreiraj-pozivnicu?igraonica=${encodeURIComponent(venue.name)}&adresa=${encodeURIComponent(displayedAddress)}`}
+              to={invitationPath}
               className="ew-btn-primary"
             >
               Kreiraj pozivnicu s ovom lokacijom

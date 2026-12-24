@@ -1,0 +1,113 @@
+.pb-main--createV2 .pb-inviteFlow {
+  --invite-ink: #322418;
+  --invite-muted: #645240;
+  --invite-line: #d9c6b3;
+  --invite-surface: #fffaf3;
+  --invite-accent: #763921;
+  max-width: 1080px;
+  margin-inline: auto;
+  padding: clamp(14px, 3vw, 36px);
+  color: var(--invite-ink);
+}
+.pb-inviteFlow__header h1 {
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  line-height: 1.07;
+  margin: 0 0 14px;
+}
+.pb-inviteFlow__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px clamp(4px, 2vw, 16px);
+  list-style: none;
+  padding: 0;
+  margin: 0 0 18px;
+  font-size: .88rem;
+  color: var(--invite-muted);
+}
+.pb-inviteFlow__steps li {
+  border-radius: 999px;
+  padding: 5px 8px;
+  white-space: nowrap;
+}
+.pb-inviteFlow__steps li span { font-variant-numeric: tabular-nums; margin-inline-end: 2px; }
+.pb-inviteFlow__steps li[aria-current="step"] {
+  background: #f0dfd0;
+  color: var(--invite-accent);
+  font-weight: 750;
+}
+.pb-inviteFlow__layout { display: grid; align-items: start; gap: clamp(12px, 3vw, 28px); }
+.pb-inviteFlow__main {
+  display: grid;
+  gap: 12px;
+  background: var(--invite-surface);
+  border: 1px solid var(--invite-line);
+  border-radius: 22px;
+  min-width: 0;
+  padding: clamp(14px, 3vw, 30px);
+}
+.pb-inviteFlow__main > h2, .pb-inviteFlow__desktopPreview > h2 { margin: 0; font-size: 1.25rem; }
+.pb-inviteFlow__main > h2:focus { outline: none; }
+.pb-inviteFlow__main > p { margin: 0; color: var(--invite-muted); }
+.pb-inviteFlow__fields, .pb-inviteFlow__options { display: grid; gap: 9px; }
+.pb-inviteFlow__fields > label { font-weight: 700; }
+.pb-inviteFlow__titleInput, .pb-inviteFlow__detail {
+  padding: 10px 12px;
+  border: 1px solid var(--invite-line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--invite-ink);
+  min-height: 46px;
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+}
+.pb-inviteFlow__titleInput::placeholder { color: var(--invite-muted); }
+.pb-inviteFlow__detail {
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 6px;
+  text-align: left;
+}
+.pb-inviteFlow__detail > span:first-child { font-size: .82rem; color: var(--invite-muted); }
+.pb-inviteFlow__detail > strong { grid-row: 2; overflow-wrap: anywhere; }
+.pb-inviteFlow__detail > span:last-child { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: 1.4rem; }
+.pb-inviteFlow__secondary, .pb-inviteFlow__advanced > summary {
+  font: inherit;
+  font-weight: 650;
+  min-height: 44px;
+  color: var(--invite-accent);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  padding: 8px 0;
+  text-align: left;
+}
+.pb-inviteFlow__advanced > summary { align-content: center; }
+.pb-inviteFlow__advanced > button { display: block; }
+.pb-inviteFlow__primary.pb-btn { background: var(--invite-accent); border-color: var(--invite-accent); color: #fff; min-height: 46px; }
+.pb-inviteFlow__primary.pb-btn:hover:not(:disabled) { background: #60301c; }
+.pb-inviteFlow :is(button,input,summary):focus-visible { outline: 2px solid var(--invite-accent); outline-offset: 3px; }
+.pb-inviteFlow__actions { display: flex; flex-wrap: wrap-reverse; gap: 8px 14px; justify-content: space-between; }
+.pb-inviteFlow__actions > .pb-inviteFlow__primary { flex: 1 1 195px; }
+.pb-inviteFlow__save { font-size: .8rem; }
+.pb-inviteFlow__loginNote { font-size: .9rem; }
+.pb-inviteFlow__desktopPreview { display: none; }
+.pb-inviteFlow__mobilePreview { width: min(100%, 430px); margin-inline: auto; }
+.pb-inviteFlow .pb-createEditor--appearance { min-width: 0; display: block; }
+.pb-inviteFlow .pb-createEditor--appearance > .pb-createEditor__heroCard {
+  background: #fff;
+  min-height: auto;
+  padding: 0 12px;
+  color: var(--invite-ink);
+  animation: none;
+}
+.pb-inviteFlow .pb-createEditor--appearance .pb-createEditor__heroCard > :not(.pb-inviteFlow__advanced),
+.pb-inviteFlow .pb-createEditor--appearance > :not(.pb-createEditor__heroCard,.pb-modalOverlay) { display: none; }
+.pb-inviteFlow .pb-createEditor--appearance .pb-createEditor__fontBlock { padding-bottom: 12px; }
+@media (min-width: 980px) {
+  .pb-inviteFlow__layout { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .pb-inviteFlow__desktopPreview { display: grid; gap: 10px; min-width: 0; position: sticky; top: 85px; }
+  .pb-inviteFlow__mobilePreview { display: none; }
+}
+.pb-inviteFlow .pb-createEditor--appearance > .pb-createEditor__heroCard::before { content: none; }

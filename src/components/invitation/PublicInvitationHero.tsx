@@ -1,4 +1,5 @@
-import { useRef, useState, type CSSProperties } from 'react'
+import './guestReading.css'
+import { useId, useRef, useState, type CSSProperties } from 'react'
 
 import {
   getRsvpSymbol,
@@ -36,6 +37,7 @@ type Props = {
   showRsvp?: boolean
   rsvp?: 'going' | 'not_going' | 'maybe' | null
   guestRsvpHint?: string | null
+  guestReadingLayout?: boolean
   onRsvpClick?: (choice: 'going' | 'not_going' | 'maybe') => void
   accessTitle: string
   accessText: string
@@ -132,6 +134,7 @@ export default function PublicInvitationHero({
   showRsvp = false,
   rsvp = null,
   guestRsvpHint = null,
+  guestReadingLayout = false,
   onRsvpClick,
   accessTitle,
   accessText,
@@ -158,6 +161,7 @@ export default function PublicInvitationHero({
   const birthdayMessageClass = !isBirthInvitation ? ' pb-inviteHero__message--birthday' : ''
   const frameRef = useRef<HTMLDivElement>(null)
   const titleWrapRef = useRef<HTMLElement>(null)
+  const guestHintId = useId()
   const heroTitleRef = useRef<HTMLHeadingElement>(null)
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(venueText)}`
   const titleStyle = {
@@ -173,7 +177,7 @@ export default function PublicInvitationHero({
 
   return (
     <section
-      className="pb-inviteHero pb-inviteHero--storybook"
+      className={`pb-inviteHero pb-inviteHero--storybook${guestReadingLayout ? ' pb-inviteHero--guestReading' : ''}`}
       data-layout-mode={layoutMode}
       data-theme-tab={isBirthInvitation ? 'birth' : 'birthday'}
       aria-label="Hero dio javne rođendanske pozivnice"
@@ -280,10 +284,12 @@ export default function PublicInvitationHero({
               >
                 {RSVP_GUEST_HEADLINE}
               </h2>
+              {guestReadingLayout && guestRsvpHint ? <p id={guestHintId} className="pb-inviteHero__rsvpHint pb-inviteHero__rsvpHint--storybook">{guestRsvpHint}</p> : null}
               <div className="pb-inviteHero__rsvpButtons pb-inviteHero__rsvpButtons--storybook">
                 <button
                   type="button"
                   className={`pb-rsvpBtn pb-rsvpBtn--storybook pb-rsvpBtn--storybookGoing ${rsvp === 'going' ? 'is-active' : ''}`}
+                  aria-describedby={guestReadingLayout && guestRsvpHint ? guestHintId : undefined}
                   onClick={() => onRsvpClick?.('going')}
                 >
                   <RsvpEmoji symbol={getRsvpSymbol(resolvedMood, 'going')} captureMode={captureMode} />
@@ -292,6 +298,7 @@ export default function PublicInvitationHero({
                 <button
                   type="button"
                   className={`pb-rsvpBtn pb-rsvpBtn--storybook pb-rsvpBtn--storybookNotGoing ${rsvp === 'not_going' ? 'is-active' : ''}`}
+                  aria-describedby={guestReadingLayout && guestRsvpHint ? guestHintId : undefined}
                   onClick={() => onRsvpClick?.('not_going')}
                 >
                   <RsvpEmoji symbol={getRsvpSymbol(resolvedMood, 'not_going')} captureMode={captureMode} />
@@ -300,13 +307,14 @@ export default function PublicInvitationHero({
                 <button
                   type="button"
                   className={`pb-rsvpBtn pb-rsvpBtn--storybook pb-rsvpBtn--storybookMaybe ${rsvp === 'maybe' ? 'is-active' : ''}`}
+                  aria-describedby={guestReadingLayout && guestRsvpHint ? guestHintId : undefined}
                   onClick={() => onRsvpClick?.('maybe')}
                 >
                   <RsvpEmoji symbol={getRsvpSymbol(resolvedMood, 'maybe')} captureMode={captureMode} />
                   <span>Možda</span>
                 </button>
               </div>
-              {guestRsvpHint ? <p className="pb-inviteHero__rsvpHint pb-inviteHero__rsvpHint--storybook">{guestRsvpHint}</p> : null}
+              {!guestReadingLayout && guestRsvpHint ? <p className="pb-inviteHero__rsvpHint pb-inviteHero__rsvpHint--storybook">{guestRsvpHint}</p> : null}
             </div>
           ) : null}
 

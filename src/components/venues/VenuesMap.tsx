@@ -62,9 +62,10 @@ type Props = {
   region: RegionKey
   focusCoords?: LatLng | null
   flyTrigger?: number
+  animate?: boolean
 }
 
-function FitBounds({ points }: { points: LatLngExpression[] }) {
+function FitBounds({ points, animate }: { points: LatLngExpression[]; animate: boolean }) {
   const map = useMap()
   useEffect(() => {
     if (points.length === 0) return
@@ -73,17 +74,23 @@ function FitBounds({ points }: { points: LatLngExpression[] }) {
       return
     }
     const bounds = L.latLngBounds(points as L.LatLngExpression[])
-    map.fitBounds(bounds, { padding: [34, 34], maxZoom: 14 })
-  }, [map, points])
+    map.fitBounds(bounds, { padding: [34, 34], maxZoom: 14, ...(animate ? {} : { animate: false }) })
+  }, [map, points, animate])
   return null
 }
 
-function FlyToVenue({ lat, lng, trigger }: { lat: number | null; lng: number | null; trigger: number }) {
+function FlyToVenue({ lat, lng, trigger, animate }: { lat: number | null; lng: number | null; trigger: number; animate: boolean }) {
   const map = useMap()
   useEffect(() => {
     if (lat == null || lng == null || trigger === 0) return
-    map.flyTo([lat, lng], Math.max(map.getZoom(), 15), { duration: 0.45 })
-  }, [map, lat, lng, trigger])
+    const zoom = Math.max(map.getZoom(), 15)
+    if (!animate) {
+      map.setView([lat, lng], zoom, { animate: false })
+      return
+    }
+    map.flyTo([lat, lng], zoom, { duration: 0.45 })
+    return () => { map.stop() }
+  }, [map, lat, lng, trigger, animate])
   return null
 }
 
@@ -93,6 +100,7 @@ export default function VenuesMap({
   region,
   focusCoords = null,
   flyTrigger = 0,
+  animate = true,
 }: Props) {
   const center: LatLngExpression = useMemo(() => {
     if (userLoc) return [userLoc.lat, userLoc.lng]
@@ -109,16 +117,17 @@ export default function VenuesMap({
 
   return (
     <div className="ew-pp-map" aria-label="Igraonice na karti">
-      <MapContainer center={center} zoom={11} scrollWheelZoom style={{ height: '100%', width: '100%' }}>
+      <MapContainer center={center} zoom={11} zoomAnimation={animate} scrollWheelZoom style={{ height: '100%', width: '100%' }}>
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        <FitBounds points={fitPoints} />
+        <FitBounds points={fitPoints} animate={animate} />
         <FlyToVenue
           lat={focusCoords?.lat ?? null}
           lng={focusCoords?.lng ?? null}
           trigger={flyTrigger}
+          animate={animate}
         />
 
         {userLoc ? (

@@ -4,6 +4,10 @@ const origin = 'http://127.0.0.1:4175'
 
 for (const width of [390, 1280]) {
   test(`directory map controls at ${width}px`, async ({ page }) => {
+    const mapErrors: string[] = []
+    page.on('pageerror', (error) => {
+      if (error.message.includes('_leaflet_pos')) mapErrors.push(error.message)
+    })
     await page.setViewportSize({ width, height: 900 })
     await page.route('**/*', route =>
       new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
@@ -27,6 +31,8 @@ for (const width of [390, 1280]) {
       await expect(pin).toHaveAttribute('aria-pressed', 'true')
       await expect(map).toBeVisible()
       await expect(page).toHaveURL(`${origin}/igraonice`)
+      await page.getByRole('button', { name: 'Sakrij kartu' }).click()
+      await expect(map).toBeHidden()
     } else {
       await expect(toggle).toHaveCount(0)
       await expect(map).toBeVisible()
@@ -36,5 +42,6 @@ for (const width of [390, 1280]) {
     await entry.click()
     await expect(page).toHaveURL(`${origin}/igraonice/plavi-svijet-zagreb`)
     await expect(page.getByRole('heading', { name: 'Plavi Svijet', exact: true })).toBeInViewport()
+    expect(mapErrors).toEqual([])
   })
 }

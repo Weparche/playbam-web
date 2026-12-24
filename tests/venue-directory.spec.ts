@@ -32,5 +32,9 @@ for (const width of [390, 1280]) {
       await expect(map).toBeVisible()
       expect((await map.boundingBox())!.x).toBeGreaterThan((await entry.boundingBox())!.x)
     }
+
+    await entry.click()
+    await expect(page).toHaveURL(`${origin}/igraonice/plavi-svijet-zagreb`)
+    await expect(page.getByRole('heading', { name: 'Plavi Svijet', exact: true })).toBeInViewport()
   })
 }

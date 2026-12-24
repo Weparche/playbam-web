@@ -6,21 +6,6 @@ import HeroInvitationPreview from './HeroInvitationPreview'
 import './heroStart.css'
 
 export default function Hero() {
-  return () => clearTimeout(timer)
-  }, [])
-
-  const stagger = (delayMs: number): React.CSSProperties => ({
-    opacity: visible ? 1 : 0,
-    transform: visible ? 'translateY(0)' : 'translateY(20px)',
-    transition: `opacity 800ms cubic-bezier(0.4,0,0.2,1) ${delayMs}ms, transform 800ms cubic-bezier(0.4,0,0.2,1) ${delayMs}ms`,
-  })
-
-  const visualStyle: React.CSSProperties = {
-    opacity: visible ? 1 : 0,
-    transform: visible ? 'translateX(0)' : 'translateX(40px)',
-    transition: `opacity 1000ms cubic-bezier(0.4,0,0.2,1) 300ms, transform 1000ms cubic-bezier(0.4,0,0.2,1) 300ms`,
-  }
-
   return (
     <section className="ew-hero ew-grain">
       <div className="ew-container ew-hero__grid">

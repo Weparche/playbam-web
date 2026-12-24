@@ -82,6 +82,7 @@ export default function InvitationCard({
           showRsvp={showGuestRsvp}
           rsvp={rsvp}
           guestRsvpHint={guestRsvpHint}
+          guestReadingLayout={!isHost && !captureMode}
           onRsvpClick={handleRsvpClick}
           accessTitle={accessTitle}
           accessText={accessText}

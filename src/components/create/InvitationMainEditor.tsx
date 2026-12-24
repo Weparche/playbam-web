@@ -41,6 +41,7 @@ type Props = {
    * nakon zatvaranja tog panela roditelj može otvoriti lokaciju (npr. kreiraj pozivnicu).
    */
   onOpenScheduleDateTimeFlow?: () => void
+  appearanceOnly?: boolean
   hideWishlistCard?: boolean
   /** Za chevron na containerima: dolje kad je zatvoreno, gore kad je povezani shortcut otvoren. */
   activeShortcut?: ShortcutId | null
@@ -180,6 +181,7 @@ export default function InvitationMainEditor({
   onFieldChange,
   onOpenShortcut,
   onOpenScheduleDateTimeFlow,
+  appearanceOnly = false,
   hideWishlistCard = false,
   activeShortcut = null,
 }: Props) {
@@ -393,42 +395,9 @@ export default function InvitationMainEditor({
   const titleStyleSampleText =
     draft.title.trim().length > 0 ? draft.title.trim().slice(0, 56) : 'Luka slavi 6. rođendan'
 
-  return (
-    <div className="pb-createEditor">
-      <Card
-        className="pb-createEditor__heroCard pb-createEditor__heroCard--mobileTheme"
-        style={
-          {
-            ['--pb-create-hero-theme-url' as string]: `url(${JSON.stringify(heroThemeImage)})`,
-          } as ReactCSSProperties
-        }
-      >
-        <div className="pb-createEditor__cardHeader pb-createEditor__cardHeader--hero">
-          <div className="pb-createEditor__heroHeaderStack">
-            <div className="pb-createEditor__heroTopRow">
-              <span className="pb-createEditor__eyebrow">Naslov pozivnice</span>
-              <div className="pb-createEditor__cardMeta pb-createEditor__cardMeta--heroChip">
-                <span className={getStatusChipClass(titleStatus.tone)}>{titleStatus.label}</span>
-              </div>
-            </div>
-            <label className="pb-createEditor__titleField pb-createEditor__titleField--hero">
-              <span className="pb-visuallyHidden">Naslov pozivnice</span>
-              <div className="pb-createEditor__titleFieldShell">
-                <input
-                  className={`pb-createEditor__titleInput${titleIsWhite ? ' pb-createEditor__titleInput--color-white' : ''} pb-createEditor__title--${draft.titleFont} pb-createEditor__titleOutline--${draft.titleOutline} pb-createEditor__titleSize--${draft.titleSize}`}
-                  style={titleStyle}
-                  value={draft.title}
-                  onChange={handleTitleChange}
-                  placeholder="Upiši naslov pozivnice"
-                />
-                <EditorChevron />
-              </div>
-            </label>
-          </div>
-        </div>
-
-        <div className="pb-createEditor__fontBlock">
-          <span className="pb-createEditor__eyebrow">Font preview</span>
+  const fontControls = (
+    <div className="pb-createEditor__fontBlock">
+          <span className="pb-createEditor__eyebrow">Font naslova</span>
           <div className="pb-createEditor__fontStrip">
             <button
               type="button"
@@ -442,7 +411,7 @@ export default function InvitationMainEditor({
             <div
               ref={fontScrollerRef}
               className={`pb-createEditor__fontScroller ${isDraggingFonts ? 'is-dragging' : ''}`}
-              role="list"
+              role="group"
               aria-label="Odabir fonta za naslov"
               onPointerDown={handleFontStripPointerDown}
             >
@@ -452,6 +421,7 @@ export default function InvitationMainEditor({
                   type="button"
                   className={`pb-quickEditor__fontCard pb-createEditor__fontCard ${draft.titleFont === option.id ? 'is-active' : ''}`}
                   onClick={(event) => handleFontSelect(event, option.id)}
+                  aria-pressed={draft.titleFont === option.id}
                   draggable={false}
                 >
                   <span className={`pb-fontOption__name pb-fontOption__name--${option.id}`}>{option.label}</span>
@@ -496,7 +466,7 @@ export default function InvitationMainEditor({
               aria-expanded={titleStylePanel === 'outline'}
               onClick={() => setTitleStylePanel('outline')}
             >
-              <span className="pb-createEditor__titleStyleTriggerEyebrow">Outline</span>
+              <span className="pb-createEditor__titleStyleTriggerEyebrow">Obrub</span>
               <span className="pb-createEditor__titleStyleTriggerRow">
                 <span className="pb-createEditor__titleStyleTriggerValue">
                   <span className="pb-createEditor__titleStyleTriggerText">{selectedTitleOutline.label}</span>
@@ -521,11 +491,11 @@ export default function InvitationMainEditor({
             </button>
           </div>
           <div className="pb-createEditor__heroRsvpBlock">
-            <span className="pb-createEditor__heroRsvpLabel">RSVP preview</span>
+            <span className="pb-createEditor__heroRsvpLabel">Izgled potvrde dolaska</span>
             <button
               type="button"
               className="pb-createEditor__heroRsvpPreview"
-              aria-label="Uredi RSVP ikone"
+              aria-label="Uredi izgled potvrde dolaska"
               onClick={() => onOpenShortcut('rsvp')}
             >
               <div className="pb-createEditor__heroRsvpInner">
@@ -545,6 +515,51 @@ export default function InvitationMainEditor({
             </button>
           </div>
         </div>
+  )
+
+  return (
+    <div className={`pb-createEditor${appearanceOnly ? ' pb-createEditor--appearance' : ''}`}>
+      <Card
+        className="pb-createEditor__heroCard pb-createEditor__heroCard--mobileTheme"
+        style={
+          {
+            ['--pb-create-hero-theme-url' as string]: `url(${JSON.stringify(heroThemeImage)})`,
+          } as ReactCSSProperties
+        }
+      >
+        <div className="pb-createEditor__cardHeader pb-createEditor__cardHeader--hero">
+          <div className="pb-createEditor__heroHeaderStack">
+            <div className="pb-createEditor__heroTopRow">
+              <span className="pb-createEditor__eyebrow">Naslov pozivnice</span>
+              <div className="pb-createEditor__cardMeta pb-createEditor__cardMeta--heroChip">
+                <span className={getStatusChipClass(titleStatus.tone)}>{titleStatus.label}</span>
+              </div>
+            </div>
+            <label className="pb-createEditor__titleField pb-createEditor__titleField--hero">
+              <span className="pb-visuallyHidden">Naslov pozivnice</span>
+              <div className="pb-createEditor__titleFieldShell">
+                <input
+                  className={`pb-createEditor__titleInput${titleIsWhite ? ' pb-createEditor__titleInput--color-white' : ''} pb-createEditor__title--${draft.titleFont} pb-createEditor__titleOutline--${draft.titleOutline} pb-createEditor__titleSize--${draft.titleSize}`}
+                  style={titleStyle}
+                  value={draft.title}
+                  onChange={handleTitleChange}
+                  placeholder="Upiši naslov pozivnice"
+                />
+                <EditorChevron />
+              </div>
+            </label>
+          </div>
+        </div>
+
+        {appearanceOnly ? (
+          <details className="pb-inviteFlow__advanced" onToggle={() => {
+            // The font strip changes width when a native disclosure opens.
+            fontScrollerRef.current?.dispatchEvent(new Event('scroll'))
+          }}>
+            <summary>Napredni izgled</summary>
+            {fontControls}
+          </details>
+        ) : fontControls}
 
         <div className="pb-createEditor__mobileThemeCard">
           <Card
@@ -575,11 +590,6 @@ export default function InvitationMainEditor({
 
       <Card
         className="pb-createEditor__highlightCard pb-createEditor__panelCard"
-        role="button"
-        tabIndex={0}
-        aria-label="Uredi datum, vrijeme i lokaciju"
-        onClick={openScheduleCardPrimary}
-        onKeyDown={(event) => handleActionKeyDown(event, openScheduleCardPrimary)}
       >
         <div className="pb-createEditor__cardHeader">
           <div>
@@ -601,7 +611,7 @@ export default function InvitationMainEditor({
         </div>
         {!dateReady && !locationReady ? (
           <div className="pb-createEditor__emptyHint">
-            <span>Klikni za dodati datum, vrijeme i lokaciju</span>
+            <button type="button" className="pb-btn pb-btn-ghost" onClick={openScheduleCardPrimary}>Dodaj datum i lokaciju</button>
           </div>
         ) : null}
         <div className="pb-createEditor__facts">

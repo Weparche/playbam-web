@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 
 import OtpLoginModal from '../components/auth/OtpLoginModal'
-import InvitationCreateShell from '../components/create/InvitationCreateShell'
 import InvitationLivePreview from '../components/create/InvitationLivePreview'
 import InvitationMainEditor from '../components/create/InvitationMainEditor'
 import InvitationPreviewCard from '../components/create/InvitationPreviewCard'
@@ -13,10 +12,12 @@ import QuickMessageEditor from '../components/create/QuickMessageEditor'
 import QuickRSVPEditor from '../components/create/QuickRSVPEditor'
 import QuickThemeEditor from '../components/create/QuickThemeEditor'
 import QuickWishlistEditor, { type QuickWishlistEditorRef } from '../components/create/QuickWishlistEditor'
-import ShortcutRail from '../components/create/ShortcutRail'
 import {
   buildEmptyCreateDraft,
   buildCreateProgress,
+  buildPreviewLocation,
+  formatPreviewDate,
+  formatPreviewTime,
   buildTimeRangeValue,
   normalizeCreateTheme,
   normalizeRsvpMood,
@@ -32,11 +33,13 @@ import {
 import Footer from '../components/layout/Footer'
 import Navbar from '../components/landing/Navbar'
 import Button from '../components/ui/Button'
-import Card from '../components/ui/Card'
 import { createInvitation, createInvitationWishlistItem, readGoogleAuthCallbackState, type InvitationWishlistPayload } from '../lib/invitationApi'
 import { readStoredHostToken, writeStoredHostToken } from '../lib/hostWebSession'
 import { writeStoredTemporaryIdentity } from '../lib/tempWebIdentity'
 import { useAuth } from '../context/AuthContext'
+import './invitationFlow.css'
+
+const EDITOR_STEPS = ['Detalji', 'Izgled', 'Podijeli'] as const
 
 const LOCAL_STORAGE_KEY = 'playbam.quick-create.draft'
 const CREATE_AFTER_LOGIN_KEY = 'playbam.create.after-login'
@@ -118,7 +121,9 @@ export default function CreateInvitationPage() {
   const today = useMemo(() => new Date().toISOString().slice(0, 10), [])
   const [draft, setDraft] = useState<InvitationCreateDraft>(() => readStoredDraft())
   const [activeShortcut, setActiveShortcut] = useState<ShortcutId | null>(null)
-  const [pendingOpenLocationAfterDateTime, setPendingOpenLocationAfterDateTime] = useState(false)
+  const [step, setStep] = useState(0)
+  const stepHeadingRef = useRef<HTMLHeadingElement>(null)
+  const titleFieldRef = useRef<HTMLInputElement>(null)
   const dateTimeSnapshotRef = useRef<{ date: string; time: string; timeEnd: string } | null>(null)
   const locationSnapshotRef = useRef<{ locationName: string; locationAddress: string; locationType: string } | null>(null)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('saved')
@@ -128,37 +133,28 @@ export default function CreateInvitationPage() {
   const continueCreateAfterLoginRef = useRef(false)
   const quickWishlistEditorRef = useRef<QuickWishlistEditorRef>(null)
 
-  const { completedSteps, totalSteps, progressPercent, titleReady, dateReady, locationReady } = buildCreateProgress(draft)
-  const progressLabel = completedSteps === totalSteps ? 'Spremno za objavu' : `${totalSteps - completedSteps} koraka do objave`
+  const { titleReady, dateReady, locationReady } = buildCreateProgress(draft)
+  const timeRangeValid = dateReady && draft.timeEnd > draft.time
+  const detailsReady = titleReady && timeRangeValid && locationReady
 
-  const missingSteps: string[] = []
-  if (!titleReady) missingSteps.push('naslov')
-  if (!dateReady) missingSteps.push('datum i vrijeme')
-  if (!locationReady) missingSteps.push('lokaciju')
-  const missingStepActions = [
-    !titleReady ? { label: 'Dodaj naslov', shortcut: null as ShortcutId | null } : null,
-    !dateReady ? { label: 'Dodaj datum', shortcut: 'dateTime' as ShortcutId } : null,
-    !locationReady ? { label: 'Dodaj lokaciju', shortcut: 'location' as ShortcutId } : null,
-  ].filter((item): item is { label: string; shortcut: ShortcutId | null } => Boolean(item))
-
-  const footerHeadline = completedSteps === totalSteps
-    ? 'Spremno za objavu'
-    : missingSteps.length > 0
-      ? `Popuni: ${missingSteps.join(', ')}`
-      : `Još ${totalSteps - completedSteps} koraka`
-
-  const footerDescription = completedSteps === totalSteps
-    ? 'Svi koraci su gotovi. Klikni za objavu pozivnice!'
-    : 'Naslov, datum, vrijeme i lokacija su obavezni za objavu.'
+  const goToStep = (next: number) => {
+    setFormError('')
+    setStep(next)
+    window.requestAnimationFrame(() => stepHeadingRef.current?.focus())
+  }
 
   useEffect(() => {
     setSaveState('saving')
     const timeoutId = window.setTimeout(() => {
-      window.localStorage.setItem(
-        LOCAL_STORAGE_KEY,
-        JSON.stringify({ ...draft, rsvpEnabled: true, rsvpPrompt: RSVP_GUEST_HEADLINE }),
-      )
-      setSaveState('saved')
+      try {
+        window.localStorage.setItem(
+          LOCAL_STORAGE_KEY,
+          JSON.stringify({ ...draft, rsvpEnabled: true, rsvpPrompt: RSVP_GUEST_HEADLINE }),
+        )
+        setSaveState('saved')
+      } catch {
+        setSaveState('idle')
+      }
     }, 420)
 
     return () => window.clearTimeout(timeoutId)
@@ -171,7 +167,7 @@ export default function CreateInvitationPage() {
     }
   }, [])
 
-  const autosaveLabel = saveState === 'saving' ? 'Spremam lokalno…' : 'Spremljeno lokalno'
+  const autosaveLabel = saveState === 'saving' ? 'Spremam skicu…' : saveState === 'saved' ? 'Skica je spremljena na ovom uređaju.' : 'Skicu nije moguće spremiti na ovom uređaju.'
 
   const updateField = <K extends keyof InvitationCreateDraft>(field: K, value: InvitationCreateDraft[K]) => {
     const nextValue = (field === 'rsvpEnabled' ? true : value) as InvitationCreateDraft[K]
@@ -213,42 +209,7 @@ export default function CreateInvitationPage() {
     })
   }
 
-  useEffect(() => {
-    if (!pendingOpenLocationAfterDateTime) {
-      return
-    }
-
-    if (activeShortcut !== 'dateTime') {
-      setPendingOpenLocationAfterDateTime(false)
-    }
-  }, [activeShortcut, pendingOpenLocationAfterDateTime])
-
-  useEffect(() => {
-    if (!pendingOpenLocationAfterDateTime || activeShortcut !== 'dateTime') {
-      return
-    }
-
-    const dateReady = Boolean(draft.date.trim())
-    const timeReady = Boolean(draft.time.trim())
-    const timeEndReady = Boolean(draft.timeEnd.trim())
-
-    if (dateReady && timeReady && timeEndReady) {
-      locationSnapshotRef.current = { locationName: draft.locationName, locationAddress: draft.locationAddress, locationType: draft.locationType }
-      setPendingOpenLocationAfterDateTime(false)
-      setActiveShortcut('location')
-    }
-  }, [activeShortcut, draft.date, draft.locationAddress, draft.locationName, draft.locationType, draft.time, draft.timeEnd, pendingOpenLocationAfterDateTime])
-
-  const handleOpenScheduleDateTimeFlow = () => {
-    dateTimeSnapshotRef.current = { date: draft.date, time: draft.time, timeEnd: draft.timeEnd }
-    setPendingOpenLocationAfterDateTime(true)
-    setActiveShortcut('dateTime')
-  }
-
-  const handleDateTimePanelClose = () => {
-    setPendingOpenLocationAfterDateTime(false)
-    setActiveShortcut(null)
-  }
+  const handleDateTimePanelClose = () => setActiveShortcut(null)
 
   const handleDateTimeCancel = () => {
     const snap = dateTimeSnapshotRef.current
@@ -274,17 +235,17 @@ export default function CreateInvitationPage() {
 
   const handleResetDraft = () => {
     if (typeof window !== 'undefined') {
-      const confirmed = window.confirm('Resetirati pozivnicu i vratiti je na prazne placeholder vrijednosti?')
+      const confirmed = window.confirm('Obrisati ovu skicu i krenuti ispočetka?')
       if (!confirmed) {
         return
       }
-      window.localStorage.removeItem(LOCAL_STORAGE_KEY)
+      try { window.localStorage.removeItem(LOCAL_STORAGE_KEY) } catch { /* The active draft can still be cleared. */ }
     }
 
     setActiveShortcut(null)
-    setPendingOpenLocationAfterDateTime(false)
     setFormError('')
     setDraft(buildEmptyCreateDraft())
+    goToStep(0)
   }
 
   const submitInvitation = async () => {
@@ -321,6 +282,19 @@ export default function CreateInvitationPage() {
       setFormError('Spremanje pozivnice trenutno nije uspjelo.')
     } finally {
       setSavingInvitation(false)
+    }
+  }
+
+  const showMissingDetail = () => {
+    if (!titleReady) {
+      setFormError('Upiši naslov pozivnice.')
+      titleFieldRef.current?.focus()
+    } else if (!timeRangeValid) {
+      setFormError(dateReady ? 'Vrijeme završetka mora biti nakon vremena početka.' : 'Dodaj datum i vrijeme proslave.')
+      handleShortcutClick('dateTime')
+    } else if (!locationReady) {
+      setFormError('Dodaj naziv lokacije.')
+      handleShortcutClick('location')
     }
   }
 
@@ -486,7 +460,7 @@ export default function CreateInvitationPage() {
                 <span>Pokloni uključeni</span>
               </label>
               <p className="pb-quickEditor__hint">
-                RSVP ostaje uključen, a ovdje kasnije možemo spojiti privatnost, share settings i pravi autosave draft endpoint.
+                Potvrde dolaska su uključene. Gosti se prijavljuju da bi potvrdili dolazak.
               </p>
             </div>
           </FloatingEditPanel>
@@ -538,78 +512,93 @@ export default function CreateInvitationPage() {
       />
       <Navbar opaque onLoginClick={() => setLoginOpen(true)} />
       <main id="main" className="pb-main pb-main--createV2">
-        <InvitationCreateShell
-          autosaveLabel={autosaveLabel}
-          saveState={saveState}
-          progressPercent={progressPercent}
-          progressLabel={progressLabel}
-          missingStepActions={missingStepActions.length > 0 ? (
-            missingStepActions.map((step) => (
-              <button
-                key={step.label}
-                type="button"
-                className="pb-createShell__missingAction"
-                onClick={() => {
-                  if (step.shortcut) {
-                    handleShortcutClick(step.shortcut)
-                    return
-                  }
-                  document.querySelector<HTMLInputElement>('.pb-createEditor__titleInput')?.focus()
-                }}
-              >
-                {step.label}
-              </button>
-            ))
-          ) : (
-            <span className="pb-createShell__readyBadge">Sve spremno za objavu</span>
-          )}
-          preview={(
-            <div className="pb-createShell__previewStack">
-              <h2 className="pb-createShell__previewLiveTitle">Live preview pozivnice</h2>
-              <InvitationPreviewCard draft={draft} compact />
-            </div>
-          )}
-          headerActions={(
-            <Button variant="ghost" type="button" className="pb-createShell__resetButton" onClick={handleResetDraft}>
-              Resetiraj pozivnicu
-            </Button>
-          )}
-          rail={<ShortcutRail activeShortcut={activeShortcut} onShortcutClick={(id) => handleShortcutClick(id as ShortcutId)} />}
-        >
-          <InvitationMainEditor
-            draft={draft}
-            onFieldChange={updateField}
-            onOpenShortcut={handleShortcutClick}
-            onOpenScheduleDateTimeFlow={handleOpenScheduleDateTimeFlow}
-            activeShortcut={activeShortcut}
-          />
-
-          <Card className="pb-createFooterAction">
-            <div className="pb-createFooterAction__stack">
-              <div className="pb-createEditor__progress pb-createFooterAction__progress">
-                <div className="pb-createEditor__progressMeta">
-                  <span>{completedSteps} od {totalSteps} koraka spremno</span>
-                  <span>{progressLabel}</span>
+        <div className="pb-inviteFlow">
+          <header className="pb-inviteFlow__header">
+            <h1>Napravi pozivnicu</h1>
+            <ol className="pb-inviteFlow__steps" aria-label="Koraci izrade">
+              {EDITOR_STEPS.map((label, index) => (
+                <li key={label} aria-current={index === step ? 'step' : undefined}>
+                  <span>{index + 1}</span> {label}
+                </li>
+              ))}
+            </ol>
+          </header>
+          <div className="pb-inviteFlow__layout">
+            <section className="pb-inviteFlow__main" aria-labelledby="invite-step-heading">
+              <h2 id="invite-step-heading" ref={stepHeadingRef} tabIndex={-1}>{EDITOR_STEPS[step]}</h2>
+              {step === 0 ? (
+                <div className="pb-inviteFlow__fields">
+                  <label htmlFor="invite-title">Naslov pozivnice</label>
+                  <input id="invite-title" ref={titleFieldRef} className="pb-inviteFlow__titleInput" value={draft.title}
+                    onChange={(event) => updateField('title', event.target.value)}
+                    placeholder="Upiši naslov pozivnice" required />
+                  <button type="button" className="pb-inviteFlow__detail" onClick={() => handleShortcutClick('dateTime')}>
+                    <span>Datum i vrijeme</span>
+                    <strong>{timeRangeValid ? `${formatPreviewDate(draft.date)} · ${formatPreviewTime(draft.time, draft.timeEnd)}` : 'Dodaj datum i vrijeme'}</strong>
+                    <span aria-hidden="true">›</span>
+                  </button>
+                  <button type="button" className="pb-inviteFlow__detail" onClick={() => handleShortcutClick('location')}>
+                    <span>Lokacija</span>
+                    <strong>{locationReady ? buildPreviewLocation(draft.locationName, draft.locationAddress, draft.locationType) : 'Dodaj lokaciju'}</strong>
+                    <span aria-hidden="true">›</span>
+                  </button>
+                  <button type="button" className="pb-inviteFlow__secondary" onClick={() => handleShortcutClick('message')}>
+                    {draft.message.trim() ? 'Uredi poruku za goste' : 'Dodaj poruku za goste (neobavezno)'}
+                  </button>
                 </div>
-                <div className="pb-createEditor__progressTrack" aria-hidden="true">
-                  <span className="pb-createEditor__progressFill" style={{ width: `${progressPercent}%` }} />
-                </div>
-              </div>
-
-              <div className="pb-createFooterAction__row">
-                <div className="pb-createFooterAction__copy">
-                  <strong>{footerHeadline}</strong>
-                  <span>{footerDescription}</span>
-                </div>
-                <Button variant="amber" type="button" onClick={handleCreateInvitation} disabled={savingInvitation}>
-                  {savingInvitation ? 'Spremamo…' : 'Izradi pozivnicu'}
+              ) : null}
+              {step === 1 ? (
+                <>
+                  <p>Odaberi naslovnicu. Font, boje i potvrde dolaska možeš prilagoditi po želji.</p>
+                  <button type="button" className="pb-inviteFlow__detail" onClick={() => handleShortcutClick('theme')}>
+                    <span>Naslovnica</span><strong>Odaberi temu pozivnice</strong><span aria-hidden="true">›</span>
+                  </button>
+                  <InvitationMainEditor draft={draft} onFieldChange={updateField}
+                    onOpenShortcut={handleShortcutClick} activeShortcut={activeShortcut} appearanceOnly />
+                  <div className="pb-inviteFlow__options">
+                    <button type="button" className="pb-inviteFlow__secondary" onClick={() => handleShortcutClick('preview')}>
+                      Pregledaj pozivnicu
+                    </button>
+                    <button type="button" className="pb-inviteFlow__secondary" onClick={() => handleShortcutClick('wishlist')}>
+                      Pokloni (neobavezno)
+                    </button>
+                    <details className="pb-inviteFlow__advanced">
+                      <summary>Dodatne postavke</summary>
+                      <button type="button" className="pb-inviteFlow__secondary" onClick={() => handleShortcutClick('settings')}>Postavke pozivnice</button>
+                      <button type="button" className="pb-inviteFlow__secondary" onClick={handleResetDraft}>Kreni ispočetka</button>
+                    </details>
+                  </div>
+                </>
+              ) : null}
+              {step === 2 ? (
+                <>
+                  <p>Provjeri kako će pozivnica izgledati gostima. Nakon izrade dobivaš link za dijeljenje i PDF za ispis.</p>
+                  {!session ? <p className="pb-inviteFlow__loginNote">Za izradu pozivnice potrebna je prijava.</p> : null}
+                  <div className="pb-inviteFlow__mobilePreview">
+                    <InvitationPreviewCard draft={draft} compact />
+                  </div>
+                </>
+              ) : null}
+              {formError ? <p className="pb-inlineNote pb-inlineNote--error" role="alert">{formError}</p> : null}
+              <div className="pb-inviteFlow__actions">
+                {step > 0 ? <button type="button" className="pb-inviteFlow__secondary" onClick={() => goToStep(step - 1)}>Natrag</button> : null}
+                <Button variant="amber" className="pb-inviteFlow__primary" type="button" disabled={savingInvitation}
+                  onClick={() => {
+                    if (step === 0 && !detailsReady) showMissingDetail()
+                    else if (step < 2) goToStep(step + 1)
+                    else void handleCreateInvitation()
+                  }}>
+                  {step === 0 ? 'Nastavi na izgled' : step === 1 ? 'Nastavi na dijeljenje' : savingInvitation ? 'Spremamo…' : 'Izradi pozivnicu'}
                 </Button>
               </div>
-            </div>
-          </Card>
-
-          {formError ? <div className="pb-inlineNote pb-inlineNote--error" role="alert">{formError}</div> : null}
-        </InvitationCreateShell>
+              <p className="pb-inviteFlow__save" aria-live="polite">{autosaveLabel}</p>
+            </section>
+            <aside className="pb-inviteFlow__desktopPreview">
+              <h2>Pregled pozivnice</h2>
+              <InvitationPreviewCard draft={draft} compact />
+            </aside>
+          </div>
+        </div>
         {renderPanel()}
       </main>
       <Footer />

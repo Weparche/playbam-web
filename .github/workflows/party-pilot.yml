@@ -1,0 +1,22 @@
+name: Party pilot tests
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  pilot:
+    timeout-minutes: 12
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: node --test tests/party-pilot.node.mjs
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/party-pilot-browser.mjs

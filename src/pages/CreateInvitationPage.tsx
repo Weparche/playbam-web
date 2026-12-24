@@ -188,8 +188,16 @@ export default function CreateInvitationPage() {
     if (!venueName && !venueAddress) {
       return
     }
+    const date = params.get('datum') ?? ''
+    const start = params.get('od') ?? ''
+    const end = params.get('do') ?? ''
+    const clock = /^([01]\d|2[0-3]):[0-5]\d$/
+    const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) &&
+      new Date(date).toISOString().slice(0, 10) === date
+    const confirmedSchedule = venueName && validDate && clock.test(start) && clock.test(end) && end > start
     setDraft((current) => ({
       ...current,
+      ...(confirmedSchedule ? { date, time: start, timeEnd: end } : {}),
       locationName: venueName || current.locationName,
       locationAddress: venueAddress || current.locationAddress,
       locationType: venueName ? 'Igraonica / lokal' : current.locationType,

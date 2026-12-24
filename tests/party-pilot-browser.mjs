@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { resolve, extname, sep } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { chromium } from '@playwright/test'
+import { onPilotRequest } from '../functions/pilot/router.mjs'
+
+const sqlite = new DatabaseSync(':memory:')
+sqlite.exec(readFileSync('functions/pilot/001-pilot.sql','utf8'))
+const now = Date.parse('2027-01-02T10:00:00Z')
+const start = Date.parse('2027-01-02T14:00:00Z')
+const access = { owner:'a'.repeat(64), staff:'b'.repeat(64) }
+const digest = x => createHash('sha256').update(x).digest('hex')
+sqlite.exec("INSERT INTO pilot_venues VALUES ('v1','igra-test','Igra Test','Testna 1',1)")
+sqlite.prepare('INSERT INTO pilot_members(id,venue_id,name,role,access_hash) VALUES (?,?,?,?,?)').run('owner','v1','Vlasnik','owner',digest(access.owner))
+sqlite.prepare('INSERT INTO pilot_members(id,venue_id,name,role,access_hash) VALUES (?,?,?,?,?)').run('staff','v1','Animator Test','staff',digest(access.staff))
+sqlite.exec("INSERT INTO pilot_packages VALUES ('p1','v1','Paket A',120,12000,8,500,3000,1)")
+sqlite.exec("INSERT INTO pilot_addons VALUES ('dec','v1','Dekoracija',1500,1)")
+sqlite.prepare('INSERT INTO pilot_slots VALUES (?,?,?,?,?,?,?,1)').run('slot1','v1','Soba A',start,start+120*60_000,start+150*60_000,20)
+const db = { prepare(sql) { return { bind(...args) { const stmt=sqlite.prepare(sql); return {
+  first:async()=>stmt.get(...args) ?? null, all:async()=>({results:stmt.all(...args)}), run:async()=>({meta:stmt.run(...args)}),
+} } } } }
+const root=resolve('dist')
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml'}
+const http=createServer(async (req,res)=>{
+  try {
+    const url=new URL(req.url,'http://localhost:'+http.address().port)
+    if(url.pathname.startsWith('/api/party-pilot/')){
+      const chunks=[]
+      for await (const chunk of req) chunks.push(chunk)
+      const result=await onPilotRequest(new Request(url,{method:req.method,headers:req.headers,
+        body:chunks.length?Buffer.concat(chunks):undefined}), {PARTY_PILOT_DB:db,PARTY_PILOT_ENABLED:'true'},
+        url.pathname.slice('/api/party-pilot/'.length).split('/'),now)
+      res.writeHead(result.status,Object.fromEntries(result.headers))
+      res.end(Buffer.from(await result.arrayBuffer()))
+      return
+    }
+    if(url.pathname.startsWith('/api/')) { res.writeHead(404).end('{}');return }
+    const p=extname(url.pathname)?resolve(root,'.'+decodeURIComponent(url.pathname)):resolve(root,'index.html')
+    if(!p.startsWith(root+sep)){res.writeHead(403).end();return}
+    const content=readFileSync(p)
+    res.writeHead(200,{'Content-Type':mime[extname(p)]||'application/octet-stream'}).end(content)
+  } catch { res.writeHead(404).end() }
+})
+await new Promise(r=>http.listen(0,r))
+let browser
+try {
+  browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']})
+  const base='http://localhost:'+http.address().port
+  const login=async (page,role)=>{
+    await page.goto(base+'/partner/radni-dan')
+    await page.getByLabel('Pristupni kod').fill(access[role])
+    await page.getByRole('button',{name:'Prijavi se'}).click()
+    await page.getByLabel('Datum rasporeda').waitFor()
+  }
+  const owner=await browser.newPage({locale:'hr-HR',viewport:{width:390,height:720}})
+  await owner.route(url=>url.origin!==base,route=>route.abort())
+  await login(owner,'owner')
+  await owner.getByRole('button',{name:'Telefonska rezervacija'}).click()
+  await owner.getByLabel('Paket',{exact:true}).selectOption('p1')
+  await owner.getByLabel('Termin',{exact:true}).selectOption('slot1')
+  await owner.getByLabel('Ime roditelja').fill('Test roditelj')
+  await owner.getByLabel('E-mail roditelja').fill('parent@example.test')
+  await owner.getByLabel('Ime slavljenika').fill('Test Slavljenik')
+  await owner.getByLabel('Dekoracija').check()
+  await owner.getByRole('button',{name:'Potvrdi termin'}).click()
+  await owner.getByRole('heading',{name:'Test Slavljenik · Paket A'}).waitFor()
+  await owner.getByText('Uplata nije evidentirana',{exact:false}).waitFor()
+  await owner.getByLabel('Zadužena osoba za Test Slavljenik').selectOption('staff')
+  await owner.getByText('Zaduženje spremljeno.').waitFor()
+  const invitationUrl=new URL(await owner.getByRole('link',{name:'Otvori skicu pozivnice'}).getAttribute('href'),base)
+  assert.equal(invitationUrl.searchParams.get('datum'),'2027-01-02')
+  assert.equal(invitationUrl.searchParams.get('adresa'),'Testna 1')
+  assert.equal(invitationUrl.searchParams.get('od'),'15:00')
+  assert.equal(invitationUrl.searchParams.get('do'),'17:00')
+  assert(!invitationUrl.href.includes('Slavljenik'))
+  for (const width of [320,390,1280]) {
+    await owner.setViewportSize({width,height:720})
+    assert(await owner.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'No horizontal overflow at '+width)
+    if (process.env.PILOT_SCREENSHOTS) await owner.screenshot({path:process.env.PILOT_SCREENSHOTS+'/pilot-'+width+'.png',fullPage:true})
+  }
+  await owner.getByRole('link',{name:'Otvori skicu pozivnice'}).click()
+  await owner.getByRole('heading',{name:'Napravi pozivnicu'}).waitFor()
+  await owner.getByRole('button',{name:/Datum i vrijeme.*15:00.*17:00/}).waitFor()
+  await owner.getByRole('button',{name:/Lokacija.*Igra Test.*Testna 1/}).waitFor()
+  const staff=await browser.newPage({locale:'hr-HR',viewport:{width:360,height:720}})
+  await staff.route(url=>url.origin!==base,route=>route.abort())
+  await login(staff,'staff')
+  await staff.getByRole('heading',{name:'Test Slavljenik · Paket A'}).waitFor()
+  assert.equal(await staff.getByText('parent@example.test',{exact:false}).count(),0)
+  assert.equal(await staff.getByRole('link',{name:'Otvori skicu pozivnice'}).count(),0)
+  await staff.getByRole('button',{name:'Označi kao spremno'}).click()
+  await staff.getByRole('button',{name:'Spremno',pressed:true}).waitFor()
+  await staff.getByRole('button',{name:'Odjava'}).click()
+  await staff.getByRole('heading',{name:'Prijava za tim'}).waitFor()
+  console.log('PASS: real browser + pilot handler + SQLite; owner booking, staff permissions and preparation, invitation handoff, 320/390/1280 widths')
+} finally {
+  await browser?.close()
+  await new Promise(r=>http.close(r))
+  sqlite.close()
+}

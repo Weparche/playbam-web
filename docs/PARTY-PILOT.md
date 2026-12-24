@@ -1,9 +1,10 @@
 # VidimoSe party pilot
 
-This branch is disabled by default and does not change the public venue directory,
-legacy demo, visitor invitations, existing D1 binding, or billing. It introduces
-`/partner/radni-dan` and an isolated `/api/party-pilot/*` API. No real data is needed
-for the test suite. Do not copy production data into a preview.
+The production deployment enables the authenticated staff console only at
+`https://vidimose.hr/partner/radni-dan` on its own D1 database. Public catalog,
+checkout, test-code login, and automatic payments remain off. Production does
+not share the pilot database with previews. Existing invitations, partner
+demo, public venue directory and their data remain unchanged.
 
 ## Included
 
@@ -12,13 +13,13 @@ for the test suite. Do not copy production data into a preview.
   contact or payment details, and can update preparation.
 - An atomic SQLite overlap constraint considers alternative package durations and
   cleanup in the same room. The catalog reads the same occupied intervals.
+- Owners can configure the venue name/address, packages, availability and staff access. These changes do not publish the venue. Staff removal invalidates sessions.
 - Quotes are based on stored packages, guest counts and extras in integer cents.
   A phone booking secures time but does **not** record any payment.
 - Owners can open the existing invitation editor with the place, address, date,
   start and end populated. The link carries no child's name or parent data.
   Nothing is automatically published or sent.
-- Isolated database binding `PARTY_PILOT_DB`. All routes fail closed unless
-  `PARTY_PILOT_ENABLED=true`. No binding or flag is included in deployment config.
+- Isolated database binding `PARTY_PILOT_DB`. Routes fail closed without `PARTY_PILOT_ENABLED=true`. The workspace starts empty with only the initial verified owner account.
 
 ## Local verification
 
@@ -75,3 +76,12 @@ role and booking scenarios before enabling a real venue.
    holds free the room, owner and staff views have separate permissions, and
    a confirmed payment is reconciled exactly once. Roll back by disabling
    the isolated feature flag, not by dropping the database.
+
+## Production operations
+
+The private production board is initially empty. The owner can enter the actual
+name/address, configure packages and room slots, and grant staff access by an
+existing VidimoSe email. There is no outreach or invitation email on assignment.
+Public catalog and payment routes must return 404 on the production domain.
+A signed-out day request must return 401. Roll back to the last known healthy
+Pages deployment or remove the production pilot vars; preserve the D1 database.

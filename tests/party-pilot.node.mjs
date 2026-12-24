@@ -36,7 +36,7 @@ function fixture(t) {
     all: async () => ({results:stmt.all(...args)}),
     run: async () => ({meta:stmt.run(...args)}),
   } } } } }
-  const env = { PARTY_PILOT_ENABLED:'true', PARTY_PILOT_CODE_LOGIN:'true', PARTY_PILOT_DB:db }
+  const env = { PARTY_PILOT_ENABLED:'true', PARTY_PILOT_CODE_LOGIN:'true', PARTY_PILOT_PUBLIC_CATALOG:'true', PARTY_PILOT_DB:db }
   const request = (path, data, cookie, opts={}) => {
     const headers = {}
     if (cookie) headers.Cookie = cookie
@@ -253,4 +253,37 @@ test('only booking guardian can sync matching invitation counts; staff see total
   assert.equal(dayStaff.bookings[0].attending_count,4)
   assert.equal(dayStaff.bookings[0].response_count,4)
   assert(!JSON.stringify(dayStaff).includes('guestNames'))
+})
+
+test('private owner settings create packages and Zagreb slots without publishing a catalog', async t => {
+  const f=fixture(t), owner=await f.login('owner'), staff=await f.login('staff'), other=await f.login('outside')
+  const env={...f.env,PARTY_PILOT_PUBLIC_CATALOG:'false'}
+  assert.equal((await f.request('catalog/igra-test',undefined,undefined,{env})).status,404)
+  assert.equal((await f.request('owner/catalog',undefined,staff,{env})).status,403)
+  const pkg={name:'Novi paket',duration:90,guests:10,baseCents:10000,extraCents:250,depositCents:2000}
+  const slot={room:'Soba C',date:'2027-07-07',clock:'15:10',duration:90,cleanup:30,capacity:18}
+  assert.equal((await f.request('owner/package',pkg,owner,{env})).status,201)
+  assert.equal((await f.request('owner/slot',slot,owner,{env})).status,201)
+  assert.equal((await f.request('owner/slot',{...slot,room:'soba c'},owner,{env})).status,409)
+  assert.equal((await f.request('owner/slot',{...slot,date:'2027-10-31',clock:'02:10'},owner,{env})).status,400)
+  const catalog=await (await f.request('owner/catalog',undefined,owner,{env})).json()
+  assert.equal(catalog.slots.find(x=>x.room==='Soba C').starts_at,Date.parse('2027-07-07T13:10:00Z'))
+  assert.equal(catalog.packages.find(x=>x.name==='Novi paket').base_cents,10000)
+  const outside=await (await f.request('owner/catalog',undefined,other,{env})).json()
+  assert(!outside.slots.some(x=>x.room==='Soba C'))
+})
+
+test('owner can edit venue, add staff safely and revoke existing staff sign-ins', async t => {
+  const f=fixture(t), owner=await f.login('owner'), staff=await f.login('staff'), outside=await f.login('outside')
+  assert.equal((await f.request('owner/profile',{name:'My Venue',address:'Nova 2'},staff)).status,403)
+  assert.equal((await f.request('owner/profile',{name:'My Venue',address:'Nova 2'},owner)).status,200)
+  assert.equal((await f.request('owner/staff',{name:'New Host',email:'host@example.test',role:'owner'},owner)).status,201)
+  assert.equal(f.sqlite.prepare("SELECT role FROM pilot_members WHERE email='host@example.test'").get().role,'staff')
+  assert.equal((await f.request('owner/staff/staff',{active:false},outside)).status,404)
+  assert.equal((await f.request('owner/staff/staff',{active:false},owner)).status,200)
+  assert.equal((await f.request('day',undefined,staff)).status,401)
+  assert.equal((await f.request('owner/staff/staff',{active:true},owner)).status,200)
+  assert.equal((await f.request('day',undefined,staff)).status,401)
+  const catalog=await (await f.request('owner/catalog',undefined,owner)).json()
+  assert.equal(catalog.venue.address,'Nova 2')
 })

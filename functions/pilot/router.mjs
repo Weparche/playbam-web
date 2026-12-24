@@ -89,6 +89,14 @@ export async function makeBooking(db, venue, data, now, privateCreate) {
   if (!changes(result)) return fail(409, 'Termin je upravo zauzet. Odaberi drugi.')
   return answer({ id, receipt, state, paymentState: 'unpaid', holdUntil, totalCents: total, depositCents: pkg.deposit_cents }, 201)
 }
+function zagrebInstant(date, clock) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(clock)) return null
+  const base = Date.parse(date + 'T' + clock + ':00Z')
+  if (!Number.isFinite(base)) return null
+  const fmt = new Intl.DateTimeFormat('hr-HR',{timeZone:'Europe/Zagreb',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+  const matches = [1,2].map(offset=>base-offset*3_600_000).filter(ts=>localDateKey(ts)===date && fmt.format(ts)===clock)
+  return matches.length===1 ? matches[0] : null
+}
 function localDateKey(ts) {
   const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zagreb', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(ts)
   const get = type => p.find(x => x.type === type).value
@@ -96,17 +104,20 @@ function localDateKey(ts) {
 }
 export async function onPilotRequest(req, env, path, now = Date.now()) {
   const db = env.PARTY_PILOT_DB
+  if (env.PARTY_PILOT_CANONICAL_HOST && new URL(req.url).hostname !== env.PARTY_PILOT_CANONICAL_HOST)
+    return fail(404, 'Pilot je dostupan na službenoj domeni VidimoSe.')
   if (env.PARTY_PILOT_ENABLED !== 'true' || !db) return fail(404, 'Pilot trenutno nije dostupan.')
   if (!['GET','POST'].includes(req.method)) return fail(405,'Metoda nije dostupna.')
   if (req.method === 'POST' && !sameOrigin(req)) return fail(403,'Zahtjev nije dopušten.')
   const route = path.join('/')
   try {
     if (path[0] === 'catalog' && path.length === 2 && req.method === 'GET' && SLUG.test(path[1])) {
+      if (env.PARTY_PILOT_PUBLIC_CATALOG !== 'true') return fail(404,'Javne rezervacije nisu uključene.')
       const venue = await query(db, 'SELECT id,slug,name,address FROM pilot_venues WHERE slug=? AND enabled=1', path[1]).first()
       return venue ? answer({ ...(await catalog(db, venue, now)), testCheckout: checkoutReady(env, req) }) : fail(404,'Igraonica nije u pilotu.')
     }
     if (path[0] === 'checkout' && path.length === 2 && req.method === 'POST' && SLUG.test(path[1])) {
-      if (!checkoutReady(env, req)) return fail(404, 'Online naplata nije uključena.')
+      if (env.PARTY_PILOT_PUBLIC_CATALOG !== 'true' || !checkoutReady(env, req)) return fail(404, 'Online naplata nije uključena.')
       if (!await allowedTraffic(env, req)) return fail(429,'Pokušaj ponovno kasnije.')
       const venue = await query(db, 'SELECT id FROM pilot_venues WHERE slug=? AND enabled=1', path[1]).first()
       if (!venue) return fail(404,'Igraonica nije u pilotu.')
@@ -173,6 +184,62 @@ export async function onPilotRequest(req, env, path, now = Date.now()) {
     }
     const member = await memberFor(req, db, now)
     if (!member) return fail(401,'Prijava je potrebna.')
+    if (path[0] === 'owner') {
+      if (member.role !== 'owner') return fail(403,'Postavke su dostupne vlasniku.')
+      if (route === 'owner/catalog' && req.method === 'GET') {
+        return answer(await catalog(db,{id:member.venue_id,slug:member.slug,name:member.venue_name,address:member.address},now))
+      }
+      if (route === 'owner/profile' && req.method === 'POST') {
+        const d=await body(req), name=str(d?.name,100), address=str(d?.address,200)
+        if (!name || !address) return fail(400,'Unesi naziv i adresu igraonice.')
+        await query(db,'UPDATE pilot_venues SET name=?,address=? WHERE id=?',name,address,member.venue_id).run()
+        return answer({ok:true})
+      }
+      if (route === 'owner/staff' && req.method === 'POST') {
+        const d=await body(req), name=str(d?.name,80), email=str(d?.email,160).toLowerCase()
+        if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400,'Unesi ime i valjani e-mail zaposlenika.')
+        const result=await query(db,`INSERT INTO pilot_members(id,venue_id,name,role,access_hash,email)
+          VALUES (?,?,?,'staff',?,?) ON CONFLICT DO NOTHING`,crypto.randomUUID(),member.venue_id,name,await digest(token()),email).run()
+        return changes(result)?answer({ok:true},201):fail(409,'Taj račun je već dodan.')
+      }
+      if (path[1] === 'staff' && path.length === 3 && ID.test(path[2]) && req.method === 'POST') {
+        const d=await body(req)
+        if (typeof d?.active!=='boolean') return fail(400,'Provjeri pristup zaposlenika.')
+        const result=await query(db,"UPDATE pilot_members SET active=? WHERE id=? AND venue_id=? AND role='staff'",d.active?1:0,path[2],member.venue_id).run()
+        if (!changes(result)) return fail(404,'Zaposlenik nije u ovoj igraonici.')
+        if (!d.active) await query(db,'DELETE FROM pilot_sessions WHERE member_id=?',path[2]).run()
+        return answer({ok:true})
+      }
+      if (route === 'owner/package' && req.method === 'POST') {
+        const d=await body(req)
+        const name=str(d?.name,80)
+        const num=(value,min,max)=>Number.isInteger(value) && value>=min && value<=max
+        if (!name || !num(d.duration,30,300) || !num(d.baseCents,0,500000) || !num(d.guests,1,200) ||
+            !num(d.extraCents,0,50000) || !num(d.depositCents,0,d.baseCents)) return fail(400,'Provjeri naziv, trajanje, cijenu i broj djece.')
+        await query(db,"INSERT INTO pilot_packages (id,venue_id,name,duration_min,base_cents,included_guests,extra_guest_cents,deposit_cents) VALUES (?,?,?,?,?,?,?,?)",
+          crypto.randomUUID(),member.venue_id,name,d.duration,d.baseCents,d.guests,d.extraCents,d.depositCents).run()
+        return answer({ok:true},201)
+      }
+      if (route === 'owner/slot' && req.method === 'POST') {
+        const d=await body(req)
+        const room=str(d?.room,60), date=str(d?.date,10), clock=str(d?.clock,5)
+        const start=zagrebInstant(date,clock)
+        if (!start || start<=now || start>now+366*86_400_000 || !room ||
+            !Number.isInteger(d.duration) || d.duration<30 || d.duration>300 ||
+            !Number.isInteger(d.cleanup) || d.cleanup<0 || d.cleanup>180 ||
+            !Number.isInteger(d.capacity) || d.capacity<1 || d.capacity>200) return fail(400,'Provjeri datum, vrijeme, trajanje i kapacitet.')
+        const end=start+d.duration*60_000
+        const occupied=end+d.cleanup*60_000
+        if (localDateKey(occupied)!==date) return fail(400,'Termin i priprema moraju završiti isti dan.')
+        const rooms=await all(query(db,'SELECT DISTINCT room FROM pilot_slots WHERE venue_id=? LIMIT 100',member.venue_id))
+        const roomName=rooms.find(x=>x.room.toLocaleLowerCase('hr')===room.toLocaleLowerCase('hr'))?.room ?? room
+        const result=await query(db,`INSERT INTO pilot_slots (id,venue_id,room,starts_at,ends_at,occupied_until,capacity)
+          SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM pilot_slots WHERE venue_id=? AND room=? AND starts_at=? AND ends_at=? AND active=1)`,
+          crypto.randomUUID(),member.venue_id,roomName,start,end,occupied,d.capacity,member.venue_id,roomName,start,end).run()
+        return changes(result)?answer({ok:true},201):fail(409,'Taj termin već postoji.')
+      }
+      return fail(404,'Postavka nije dostupna.')
+    }
     if (route === 'day' && req.method === 'GET') {
       const date = new URL(req.url).searchParams.get('date') || localDateKey(now)
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) ||
@@ -185,8 +252,13 @@ export async function onPilotRequest(req, env, path, now = Date.now()) {
         WHERE b.venue_id=? AND b.state='confirmed' AND s.starts_at>=? AND s.starts_at<?
         ${owner ? '' : 'AND b.assigned_member=?'} ORDER BY s.starts_at,b.id`,
         member.venue_id, utc-3_600_000*3, utc+86_400_000, ...(owner ? [] : [member.id])))
-      const team = owner ? await all(query(db, "SELECT id,name FROM pilot_members WHERE venue_id=? AND role='staff' AND active=1 ORDER BY name", member.venue_id)) : []
-      return answer({ member: { name: member.name, role: member.role, venue: member.venue_name, slug: member.slug, address: member.address },
+      const team = owner ? await all(query(db, "SELECT id,name,active FROM pilot_members WHERE venue_id=? AND role='staff' ORDER BY name", member.venue_id)) : []
+      const following=await query(db,`SELECT s.starts_at FROM pilot_bookings b
+        JOIN pilot_slots s ON b.slot_id=s.id AND s.venue_id=b.venue_id
+        WHERE b.venue_id=? AND b.state='confirmed' AND s.starts_at>=?
+        ${owner ? '' : 'AND b.assigned_member=?'} ORDER BY s.starts_at LIMIT 1`,
+        member.venue_id,Math.max(now,(zagrebInstant(date,'23:59')??utc)+60_000),...(owner?[]:[member.id])).first()
+      return answer({ nextDate:following ? localDateKey(following.starts_at) : null, member: { name: member.name, role: member.role, venue: member.venue_name, slug: member.slug, address: member.address },
         date, bookings: rows.filter(r => localDateKey(r.starts_at) === date), team })
     }
     if (route === 'offline' && req.method === 'POST') {

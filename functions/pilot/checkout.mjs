@@ -7,6 +7,8 @@ const fingerprint = async value => Array.from(new Uint8Array(await crypto.subtle
 
 export function checkoutReady(env, request) {
   // This bridge is deliberately sandbox-only. No platform config enables it.
+  const host=new URL(request.url).hostname
+  if (host==='vidimose.hr' || host==='www.vidimose.hr') return false
   return env.PARTY_PILOT_CHECKOUT === 'test' && !!env.PARTY_PILOT_BILLING &&
     !!env.PARTY_PILOT_RATE_LIMIT && new URL(request.url).origin === env.PARTY_PILOT_CHECKOUT_ORIGIN
 }

@@ -12,7 +12,7 @@ type Booking = {
   guardian_name?: string; guardian_email?: string; total_cents?: number;
   deposit_cents?: number; payment_state?: string; attending_count: number | null; response_count: number | null; synced_at: number | null;
 }
-type Day = { member: Member; date: string; bookings: Booking[]; team: { id: string; name: string }[] }
+type Day = { member: Member; date: string; nextDate: string | null; bookings: Booking[]; team: { id: string; name: string; active: number }[] }
 type Slot = { id: string; room: string; starts_at: number; ends_at: number; capacity: number }
 type Package = { id: string; name: string; duration_min: number; base_cents: number; included_guests: number; extra_guest_cents: number }
 type Addon = { id: string; name: string; cents: number }
@@ -50,10 +50,10 @@ function BookingForm({ slug, save, close, online = false }: { slug: string; save
   const [selected, setSelected] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const reload = useCallback((signal?: AbortSignal) => {
-    request<Catalog>('catalog/' + encodeURIComponent(slug), undefined, signal).then(setCatalog, err => {
+    request<Catalog>(online ? 'catalog/' + encodeURIComponent(slug) : 'owner/catalog', undefined, signal).then(setCatalog, err => {
       if (!signal?.aborted) setError(errorText(err))
     })
-  }, [slug])
+  }, [slug,online])
   useEffect(() => { const c = new AbortController(); reload(c.signal); return () => c.abort() }, [reload])
   const pkg = catalog?.packages.find(x => x.id === pkgId)
   const slots = catalog?.slots.filter(x => pkg && x.ends_at - x.starts_at === pkg.duration_min * 60_000 && x.capacity >= guestCount)
@@ -213,6 +213,86 @@ export function PartyTestReceiptPage() {
   </div></main>
 }
 
+function OwnerSetup({ date, member, team, onSaved }: { date: string; member: Member; team: Day['team']; onSaved: (text: string) => void }) {
+  const [form,setForm] = useState<'package'|'slot'|'profile'|'staff'|null>(null)
+  const [error,setError] = useState('')
+  const [busy,setBusy] = useState(false)
+  const [summary,setSummary] = useState<Catalog | null>(null)
+  const refresh = useCallback((signal?: AbortSignal) => {
+    request<Catalog>('owner/catalog',undefined,signal).then(setSummary, err=>{
+      if(!signal?.aborted) setError(errorText(err))
+    })
+  },[])
+  useEffect(()=>{
+    const c=new AbortController();refresh(c.signal)
+    return ()=>c.abort()
+  },[refresh])
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if(!form || busy) return
+    const fd=new FormData(event.currentTarget)
+    const int=(k:string)=>Number(fd.get(k))
+    const cents=(k:string)=>Math.round(Number(fd.get(k))*100)
+    const values=form==='package' ? {name:fd.get('name'),duration:int('duration'),guests:int('guests'),baseCents:cents('base'),extraCents:cents('extra'),depositCents:cents('deposit')}
+      : form==='slot' ? {room:fd.get('room'),date:fd.get('date'),clock:fd.get('clock'),duration:int('duration'),cleanup:int('cleanup'),capacity:int('capacity')}
+      : form==='profile' ? {name:fd.get('name'),address:fd.get('address')} : {name:fd.get('name'),email:fd.get('email')}
+    setBusy(true);setError('')
+    try {
+      await request('owner/'+form,values)
+      onSaved(form==='package'?'Paket je spremljen.':form==='slot'?'Termin je spremljen.':form==='profile'?'Podaci igraonice su spremljeni.':'Zaposlenik je dodan. Poruka nije poslana.')
+      setForm(null);refresh()
+    } catch(err){setError(errorText(err))} finally {setBusy(false)}
+  }
+  async function access(id: string, active: boolean) {
+    setBusy(true);setError('')
+    try { await request('owner/staff/'+id,{active}); onSaved(active?'Pristup je uključen.':'Pristup je uklonjen.') }
+    catch (err) {setError(errorText(err))} finally {setBusy(false)}
+  }
+  return <section className="pp-panel pp-setup" aria-labelledby="pp-setup">
+    <h2 id="pp-setup">Pripremi igraonicu</h2>
+    <p>{summary ? `Paketi: ${summary.packages.length} · budući slobodni termini: ${summary.slots.length}` : 'Učitavam pakete i termine…'}</p>
+    <p className="pp-help">Dodani termini koriste se samo u ovoj konzoli. Javne rezervacije i naplata nisu uključene.</p>
+    <div className="pp-actions">
+      <button type="button" aria-expanded={form==='package'} disabled={busy} onClick={()=>{setForm(form==='package'?null:'package');setError('')}}>Dodaj paket</button>
+      <button type="button" aria-expanded={form==='slot'} disabled={busy} onClick={()=>{setForm(form==='slot'?null:'slot');setError('')}}>Dodaj slobodan termin</button>
+      <button type="button" aria-expanded={form==='profile'} disabled={busy} onClick={()=>{setForm(form==='profile'?null:'profile');setError('')}}>Naziv i adresa</button>
+      <button type="button" aria-expanded={form==='staff'} disabled={busy} onClick={()=>{setForm(form==='staff'?null:'staff');setError('')}}>Pristup tima</button>
+    </div>
+    {error && <p className="pp-error" role="alert">{error}</p>}
+    {form && <form className="pp-fields pp-setup-fields" onSubmit={submit} key={form}>
+      {form==='package' ? <>
+        <label>Naziv paketa<input name="name" required maxLength={80}/></label>
+        <label>Uključeno djece<input type="number" name="guests" min={1} max={200} defaultValue={8} required/></label>
+        <label>Cijena paketa (€)<input type="number" name="base" min={0} max={5000} step=".01" required/></label>
+        <label>Cijena dodatnog djeteta (€)<input type="number" name="extra" min={0} max={500} step=".01" defaultValue={0} required/></label>
+        <label>Planirani predujam (€)<input type="number" name="deposit" min={0} max={5000} step=".01" defaultValue={0} required/></label>
+      </> : form==='slot' ? <>
+        <label>Naziv sobe<input name="room" required maxLength={60}/></label>
+        <label>Kapacitet djece<input name="capacity" type="number" min={1} max={200} defaultValue={16} required/></label>
+        <label>Datum termina<input name="date" type="date" defaultValue={date} required/></label>
+        <label>Početak termina<input name="clock" type="time" required/></label>
+        <label>Priprema nakon proslave (min)<input name="cleanup" type="number" min={0} max={180} defaultValue={30} required/></label>
+      </> : form==='profile' ? <>
+        <label>Naziv igraonice<input name="name" defaultValue={member.venue} maxLength={100} required/></label>
+        <label>Adresa igraonice<input name="address" defaultValue={member.address} maxLength={200} required/></label>
+      </> : <>
+        <p className="pp-wide pp-help">Zaposlenik se prijavljuje svojim e-mailom. Dodavanje pristupa ne šalje e-mail.</p>
+        <label>Ime zaposlenika<input name="name" maxLength={80} required/></label>
+        <label>E-mail zaposlenika<input type="email" name="email" maxLength={160} required/></label>
+      </>}
+      {(form==='package'||form==='slot') && <label>Trajanje proslave (min)<input name="duration" type="number" min={30} max={300} defaultValue={120} required/></label>}
+      <div className="pp-wide"><button className="pp-primary" type="submit" disabled={busy}>{busy?'Spremam…':form==='package'?'Spremi paket':form==='slot'?'Spremi termin':form==='profile'?'Spremi igraonicu':'Dodaj zaposlenika'}</button></div>
+    </form>}
+    {form==='staff' && <ul className="pp-team">
+      {team.map(person=><li key={person.id}><span>{person.name} · {person.active?'aktivan pristup':'bez pristupa'}</span><button type="button" disabled={busy} onClick={()=>void access(person.id,!person.active)}>{person.active?'Ukloni pristup':'Vrati pristup'}</button></li>)}
+    </ul>}
+  </section>
+}
+
+function moveDate(date: string, delta: number) {
+  return new Date(Date.parse(date)+delta*86_400_000).toISOString().slice(0,10)
+}
+
 export default function PartnerPilotPage() {
   const { session } = useAuth()
   const [methods, setMethods] = useState<{ accounts: boolean; codes: boolean } | null>(null)
@@ -223,6 +303,8 @@ export default function PartnerPilotPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [adding, setAdding] = useState(false)
+  const [setup,setSetup] = useState(false)
+  const [setupSaved,setSetupSaved] = useState('')
   const [busy, setBusy] = useState('')
   const revision = useRef(0)
   const load = useCallback(async (next?: string, signal?: AbortSignal) => {
@@ -275,19 +357,25 @@ export default function PartnerPilotPage() {
     setBusy(path); setError(''); setNotice('')
     try {
       await request(path, value)
-      if (path === 'logout') { setData(null); setMode('locked'); setAdding(false) }
+      if (path === 'logout') { setData(null); setMode('locked'); setAdding(false); setSetup(false); setSetupSaved('') }
       else { await load(date); setNotice(message) }
     } catch (err) { setError(errorText(err)); if (err instanceof PilotError && err.code === 401) await load() }
     finally { setBusy('') }
   }
   const owner = data?.member.role === 'owner'
+  const today = zagrebDay(Date.now())
+  const showDate = (next: string) => {
+    if (!next || next === date) return
+    setDate(next);setData(null);setMode('loading');setError('');setNotice('');setAdding(false);void load(next)
+  }
+  const formatHeaderDate = (iso: string) => new Intl.DateTimeFormat('hr-HR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(iso))
   return <main className="pp-shell">
     <header className="pp-top"><Link to="/" className="pp-brand">VidimoSe<span>.</span></Link>
       {mode === 'ready' && <button disabled={!!busy} type="button" onClick={() => void mutate('logout', {}, '')}>Odjava</button>}
     </header>
     <div className="pp-content">
       <div className="pp-hero">
-        <p className="pp-kicker">{data?.member.venue ?? 'VidimoSe za igraonice'} · pilot</p>
+        <p className="pp-kicker">{data?.member.venue ?? 'VidimoSe za igraonice'} · {owner ? 'vlasnik' : data ? 'tim' : 'radna ploča'}</p>
         <h1>Raspored proslava</h1>
         {data && <p>{owner ? 'Potvrđene proslave, uplate i zaduženja na jednom mjestu.' : 'Tvoje potvrđene proslave i priprema za smjenu.'}</p>}
       </div>
@@ -311,14 +399,29 @@ export default function PartnerPilotPage() {
       </form>}
       {mode === 'ready' && data && <>
         <div className="pp-controls">
-          <label>Datum rasporeda<input type="date" value={date} disabled={!!busy} onChange={e => {
-            if (e.target.value) { setDate(e.target.value); setData(null); setMode('loading'); setError(''); setNotice(''); void load(e.target.value) }
-          }} /></label>
-          {owner && <button type="button" className="pp-primary" aria-expanded={adding} onClick={() => setAdding(v => !v)}>{adding ? 'Sakrij obrazac' : '+ Telefonska rezervacija'}</button>}
+          <div className="pp-datenav">
+            <button type="button" aria-label="Prethodni dan" disabled={!!busy} onClick={()=>showDate(moveDate(date,-1))}>‹</button>
+            <label>Datum rasporeda<input type="date" value={date} disabled={!!busy} onChange={e =>showDate(e.target.value)} /></label>
+            <button type="button" aria-label="Sljedeći dan" disabled={!!busy} onClick={()=>showDate(moveDate(date,1))}>›</button>
+            <button type="button" disabled={!!busy||date===today} onClick={()=>showDate(today)}>Danas</button>
+          </div>
+          {owner && <div className="pp-actions pp-owner-actions">
+            <button type="button" onClick={()=>{setSetup(v=>!v);setAdding(false)}} aria-expanded={setup}>Paketi i termini</button>
+            <button type="button" className="pp-primary" aria-expanded={adding} onClick={() => {setAdding(v=>!v);setSetup(false)}}>{adding ? 'Sakrij obrazac' : '+ Telefonska rezervacija'}</button>
+          </div>}
         </div>
+        {owner && setup && <OwnerSetup date={date} member={data.member} team={data.team} onSaved={message=>{setSetupSaved(message);void load(date)}} />}
+        {owner && !!setupSaved && setup && <p className="pp-panel" role="status">{setupSaved}</p>}
         {owner && adding && <BookingForm slug={data.member.slug} close={() => setAdding(false)} save={day => { setAdding(false); setNotice('Termin je potvrđen bez evidentirane uplate.'); void load(day || date) }} />}
-        <h2 className="pp-count">{data.bookings.length ? `Potvrđene proslave · ${data.bookings.length}` : 'Nema potvrđenih proslava'}</h2>
-        {data.bookings.length === 0 && <p className="pp-panel">{owner ? 'Odaberi drugi datum ili dodaj telefonsku rezervaciju.' : 'Za ovaj datum nema proslava dodijeljenih tebi.'}</p>}
+        <header className="pp-dayTitle">
+          <div><p className="pp-kicker">{formatHeaderDate(date)}</p><h2 className="pp-count">{data.bookings.length ? `Potvrđene proslave · ${data.bookings.length}` : 'Nema potvrđenih proslava'}</h2></div>
+          {data.bookings.length > 0 && <p className="pp-ready"><strong>{data.bookings.filter(b=>!!b.prepared).length}/{data.bookings.length}</strong> spremno</p>}
+        </header>
+        {data.bookings.length === 0 && <div className="pp-panel pp-empty">
+          <p>{owner ? 'Za ovaj datum nema rezervacija. Dodaj paket i slobodan termin za prvu telefonsku rezervaciju.' : 'Za ovaj datum nema proslava dodijeljenih tebi.'}</p>
+          {data.nextDate && <button type="button" onClick={()=>showDate(data.nextDate!)}>Sljedeća proslava · {formatHeaderDate(data.nextDate)}</button>}
+          {owner && !setup && !data.nextDate && <button type="button" onClick={()=>{setSetup(true);setAdding(false)}}>Otvori pakete i termine</button>}
+        </div>}
         <ol className="pp-list">
           {data.bookings.map(b => {
             const start = time.format(b.starts_at), end = time.format(b.ends_at)
@@ -331,12 +434,12 @@ export default function PartnerPilotPage() {
                 {b.attending_count !== null && b.synced_at !== null && <p>Potvrdilo dolazak: <strong>{b.attending_count}</strong> · {b.response_count} odgovora <small>(osvježeno {slotDay.format(b.synced_at)} u {time.format(b.synced_at)})</small></p>}
                 {extras(b.addons_json).length > 0 && <p>Pripremiti: {extras(b.addons_json).map(x => x.name).join(', ')}</p>}
                 {owner && <div className="pp-owner">
-                  <p>{b.guardian_name} · {b.guardian_email}</p>
+                  <details className="pp-contact"><summary>Kontakt roditelja</summary><p>{b.guardian_name} · {b.guardian_email}</p></details>
                   <p><strong>{money(b.total_cents ?? 0)}</strong> ukupno · {b.payment_state === 'settled' ? 'Akontacija potvrđena' : 'Uplata nije evidentirana'}</p>
                   <label>Zadužena osoba<select aria-label={`Zadužena osoba za ${b.celebrant}`} value={b.assigned_member ?? ''} disabled={!!busy} onChange={e =>
                     void mutate('assign/' + b.id, { id: e.target.value || null }, 'Zaduženje spremljeno.')}>
                     <option value="">Nije dodijeljeno</option>
-                    {data.team.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    {data.team.filter(m=>m.active||m.id===b.assigned_member).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                   </select></label>
                 </div>}
                 <div className="pp-actions">

@@ -10,3 +10,21 @@ VITE_API_BASE_URL = "https://api.vidimose.hr"
 binding = "PARTNER_DB"
 database_name = "vidimose-partner"
 database_id = "6e8da476-2662-4975-8679-feae3018b806"
+
+# Manual, authenticated console only. Public checkout remains off.
+[env.production.vars]
+PLAYBAM_BACKEND_ORIGIN = "https://api.vidimose.hr"
+VITE_API_BASE_URL = "https://api.vidimose.hr"
+PARTY_PILOT_ENABLED = "true"
+PARTY_PILOT_ACCOUNTS = "true"
+PARTY_PILOT_CANONICAL_HOST = "vidimose.hr"
+
+[[env.production.d1_databases]]
+binding = "PARTNER_DB"
+database_name = "vidimose-partner"
+database_id = "6e8da476-2662-4975-8679-feae3018b806"
+
+[[env.production.d1_databases]]
+binding = "PARTY_PILOT_DB"
+database_name = "vidimose-party-pilot-production"
+database_id = "b3a61560-40db-4dbe-b3fc-468a1192bc36"

@@ -41,3 +41,7 @@
 @media (prefers-reduced-motion: reduce) {
   .ew-landing .ew-hero-visual__preview { transition: none; }
 }
+
+/* Preserve the warm palette while meeting contrast on the tinted panels. */
+.ew-landing { --color-text-tertiary: #6b523d; }
+.ew-landing .ew-testimonial-card__monogram { color: #372315; }

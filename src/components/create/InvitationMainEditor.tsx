@@ -495,23 +495,23 @@ export default function InvitationMainEditor({
             <button
               type="button"
               className="pb-createEditor__heroRsvpPreview"
-              aria-label="Uredi izgled potvrde dolaska"
               onClick={() => onOpenShortcut('rsvp')}
             >
-              <div className="pb-createEditor__heroRsvpInner">
-                <div className="pb-previewCard__rsvpRow" aria-hidden="true">
+              <span className="pb-visuallyHidden">Uredi izgled potvrde dolaska:</span>
+              <span className="pb-createEditor__heroRsvpInner">
+                <span className="pb-previewCard__rsvpRow">
                   {(['going', 'not_going', 'maybe'] as const).map((choice) => (
                     <span
                       key={choice}
                       className={`pb-previewCard__rsvpPill pb-previewCard__rsvpPill--${choice.replace('_', '-')}`}
                     >
-                      <span className="pb-previewCard__rsvpGlyph">{getRsvpSymbol(draft.rsvpMood, choice)}</span>
+                      <span className="pb-previewCard__rsvpGlyph" aria-hidden="true">{getRsvpSymbol(draft.rsvpMood, choice)}</span>
                       <span>{choice === 'going' ? 'Dolazimo' : choice === 'maybe' ? 'Možda' : 'Ne dolazimo'}</span>
                     </span>
                   ))}
-                </div>
+                </span>
                 <EditorChevron expanded={activeShortcut === 'rsvp'} />
-              </div>
+              </span>
             </button>
           </div>
         </div>

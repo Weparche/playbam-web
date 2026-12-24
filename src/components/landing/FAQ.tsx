@@ -27,6 +27,7 @@ function FAQRow({ question, answer, isOpen, onToggle, id }: {
   return (
     <div className="ew-faq__item">
       <button
+        id={`faq-question-${id}`}
         className="ew-faq__question"
         aria-expanded={isOpen}
         aria-controls={`faq-answer-${id}`}
@@ -46,6 +47,8 @@ function FAQRow({ question, answer, isOpen, onToggle, id }: {
         id={`faq-answer-${id}`}
         className="ew-faq__answer"
         role="region"
+        aria-labelledby={`faq-question-${id}`}
+        aria-hidden={!isOpen}
         style={{
           height: isOpen ? `${height}px` : '0px',
           transition: 'height 600ms cubic-bezier(0.4,0,0.2,1)',

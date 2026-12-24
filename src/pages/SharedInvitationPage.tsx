@@ -715,7 +715,7 @@ export default function SharedInvitationPage() {
       return null
     }
     if (!user) {
-      return null
+      return 'Za potvrdu dolaska potrebna je prijava. Najprije odaberi odgovor, a zatim se prijavi Google računom ili e-mailom.'
     }
     if (!hasFamilyProfile) {
       return 'Dovrši profil obitelji u prozoru.'

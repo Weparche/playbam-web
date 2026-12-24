@@ -1,0 +1,39 @@
+/* Venue name and an honest next step are visible before the mobile gallery. */
+.ew-vd-profileHeader {
+  padding-block: 4px 16px;
+}
+
+.ew-vd-profileHeader .ew-vd-header {
+  margin-bottom: 0;
+}
+
+.ew-vd-mobileQuick {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .ew-vd-mobileQuick {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+    margin-top: 14px;
+  }
+
+  .ew-vd-mobileQuick p {
+    margin: 0;
+    font-size: 0.95rem;
+  }
+
+  .ew-vd-mobileQuick small {
+    color: var(--color-text-secondary);
+  }
+
+  .ew-vd-profileHeader ~ .ew-vd-viewer .ew-vd-viewer__main {
+    aspect-ratio: 16 / 9;
+    max-height: 260px;
+  }
+
+  .ew-vd-sidebar .ew-vd-sidebar__availability {
+    display: none;
+  }
+}

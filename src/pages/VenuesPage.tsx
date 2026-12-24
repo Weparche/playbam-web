@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { REGIONS, venues, type RegionKey, type Venue } from '../lib/landing-data'
@@ -11,6 +11,18 @@ import '../styles/parks.css'
 import '../styles/venues-page.css'
 
 const VenuesMap = lazy(() => import('../components/venues/VenuesMap'))
+
+const desktopMapQuery = '(min-width: 900px)'
+
+function subscribeToDesktopMap(callback: () => void) {
+  const media = window.matchMedia(desktopMapQuery)
+  media.addEventListener('change', callback)
+  return () => media.removeEventListener('change', callback)
+}
+
+function hasRoomForDesktopMap() {
+  return window.matchMedia(desktopMapQuery).matches
+}
 
 type FilteredVenue = Venue & { _km?: number }
 
@@ -40,6 +52,11 @@ export default function VenuesPage() {
   const [priceMax, setPriceMax] = useState(30)
   const [sortBy, setSortBy] = useState<'rating' | 'price_asc' | 'price_desc' | 'distance'>('rating')
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [mobileMapOpen, setMobileMapOpen] = useState(false)
+  const desktopMap = useSyncExternalStore(subscribeToDesktopMap, hasRoomForDesktopMap, () => false)
+  const showMap = desktopMap || mobileMapOpen
+  const mapPanelRef = useRef<HTMLElement>(null)
+  const scrollToMap = useRef(false)
 
   const [userLoc, setUserLoc] = useState<LatLng | null>(null)
   const [maxKm, setMaxKm] = useState<number>(25)
@@ -140,7 +157,18 @@ export default function VenuesPage() {
     setPriceMax(30)
   }
 
+  useEffect(() => {
+    if (showMap && scrollToMap.current) {
+      scrollToMap.current = false
+      mapPanelRef.current?.scrollIntoView({ block: 'start' })
+    }
+  }, [showMap, mapFlyTrigger])
+
   const focusVenueOnMap = (venue: FilteredVenue) => {
+    if (!desktopMap) {
+      scrollToMap.current = true
+      setMobileMapOpen(true)
+    }
     setMapFocus({ lat: venue.lat, lng: venue.lng })
     setMapFlyTrigger((value) => value + 1)
     setFocusedVenueId(venue.id)
@@ -160,6 +188,28 @@ export default function VenuesPage() {
     filtered.length === 0
       ? 'Nema rezultata'
       : `${filtered.length} igraonic${filtered.length === 1 ? 'a' : filtered.length < 5 ? 'e' : 'a'}`
+
+  const mapPanel = (
+    <aside ref={mapPanelRef} id="karta-igraonica" className="ew-pp-mapPanel ew-vp-directoryMap" aria-label="Karta igraonica" hidden={!showMap}>
+      <div className="ew-pp-mapPanel__head">
+        <h2 className="ew-pp-mapPanel__title">Karta</h2>
+        <span className="ew-pp-mapPanel__hint">
+          {userLoc
+            ? 'Plava točka = tvoja lokacija · kotačić = zum'
+            : 'Uključi lokaciju za udaljenosti · kotačić na karti = zum'}
+        </span>
+      </div>
+      {showMap && <Suspense fallback={<div className="ew-pp-map" aria-hidden="true" />}>
+        <VenuesMap
+          venues={filtered}
+          userLoc={userLoc}
+          region={region}
+          focusCoords={mapFocus}
+          flyTrigger={mapFlyTrigger}
+        />
+      </Suspense>}
+    </aside>
+  )
 
   return (
     <div className="ew-landing ew-pp-page ew-vp-page">
@@ -346,29 +396,10 @@ export default function VenuesPage() {
             </aside>
 
             <div className="ew-pp-mainCol">
-              <aside className="ew-pp-mapPanel" aria-label="Karta igraonica">
-                <div className="ew-pp-mapPanel__head">
-                  <h2 className="ew-pp-mapPanel__title">Karta</h2>
-                  <span className="ew-pp-mapPanel__hint">
-                    {userLoc
-                      ? 'Plava točka = tvoja lokacija · kotačić = zum'
-                      : 'Uključi lokaciju za udaljenosti · kotačić na karti = zum'}
-                  </span>
-                </div>
-                <Suspense fallback={<div className="ew-pp-map" aria-hidden="true" />}>
-                  <VenuesMap
-                    venues={filtered}
-                    userLoc={userLoc}
-                    region={region}
-                    focusCoords={mapFocus}
-                    flyTrigger={mapFlyTrigger}
-                  />
-                </Suspense>
-              </aside>
-
+              {desktopMap && mapPanel}
               <div className="ew-vp-results ew-pp-results">
                 <div className="ew-vp-results-bar">
-                  <span className="ew-vp-count">{venueCountLabel}</span>
+                  <span className="ew-vp-count" role="status">{venueCountLabel}</span>
                   <select
                     className="ew-vp-sort"
                     value={sortBy}
@@ -380,7 +411,18 @@ export default function VenuesPage() {
                     <option value="price_asc">Cijena: niža → viša</option>
                     <option value="price_desc">Cijena: viša → niža</option>
                   </select>
+                  <button
+                    type="button"
+                    className="ew-vp-mapToggle"
+                    aria-expanded={mobileMapOpen}
+                    aria-controls="karta-igraonica"
+                    onClick={() => setMobileMapOpen((open) => !open)}
+                  >
+                    {mobileMapOpen ? 'Sakrij kartu' : 'Karta'}
+                  </button>
                 </div>
+
+                {!desktopMap && mapPanel}
 
                 {activeFilterChips.length > 0 ? (
                   <div className="ew-vp-activeFilters" aria-label="Aktivni filteri">
@@ -420,12 +462,7 @@ export default function VenuesPage() {
                 ) : (
                   <div className="ew-vp-grid">
                     {filtered.map(venue => (
-                      <Link
-                        key={venue.id}
-                        to={`/igraonice/${venue.slug}`}
-                        className="ew-vp-card"
-                        aria-label={`${venue.name} — detalji`}
-                      >
+                      <article key={venue.id} className="ew-vp-card">
                         <div className="ew-vp-card__img-wrap">
                           <img
                             src={coverPhotos[venue.id] ?? venue.coverPhoto}
@@ -440,18 +477,22 @@ export default function VenuesPage() {
                         </div>
                         <div className="ew-vp-card__body">
                           <div className="ew-vp-card__top">
-                            <h2 className="ew-vp-card__name">{venue.name}</h2>
+                            <h2 className="ew-vp-card__name">
+                              <Link
+                                to={`/igraonice/${venue.slug}`}
+                                aria-label={`${venue.name} — detalji`}
+                                className="ew-vp-card__detail"
+                              >
+                                {venue.name}
+                              </Link>
+                            </h2>
                             <div className="ew-vp-card__topActions">
                               <button
                                 type="button"
                                 className={`ew-vp-card__mapFocus${focusedVenueId === venue.id ? ' is-active' : ''}`}
                                 aria-label={`Prikaži ${venue.name} na karti`}
                                 aria-pressed={focusedVenueId === venue.id}
-                                onClick={(event) => {
-                                  event.preventDefault()
-                                  event.stopPropagation()
-                                  focusVenueOnMap(venue)
-                                }}
+                                onClick={() => focusVenueOnMap(venue)}
                               >
                                 <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
                                   <path
@@ -490,7 +531,7 @@ export default function VenuesPage() {
                             <span className="ew-vp-card__cta">Pogledaj →</span>
                           </div>
                         </div>
-                      </Link>
+                      </article>
                     ))}
                   </div>
                 )}

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 
 import Footer from '../components/landing/Footer'
@@ -64,6 +64,7 @@ export default function VenueDetailPage() {
     [googlePlace, venue],
   )
 
+  const galleryRef = useRef<HTMLDivElement>(null)
   const [activePhoto, setActivePhoto] = useState(0)
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
   const activePhotoIndex = allPhotos.length > 0 ? Math.min(activePhoto, allPhotos.length - 1) : 0
@@ -78,16 +79,29 @@ export default function VenueDetailPage() {
   }, [allPhotos.length])
 
   useLayoutEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [slug])
+
+  useLayoutEffect(() => {
     if (allPhotos.length === 0) return
-    const mq = window.matchMedia('(min-width: 900px)')
-    const selector = mq.matches
+    const vertical = window.matchMedia('(min-width: 900px)').matches
+    const selector = vertical
       ? `.ew-vd-viewer__rail button[data-vd-index="${activePhotoIndex}"]`
       : `.ew-vd-viewer__mobile-scroll button[data-vd-index="${activePhotoIndex}"]`
-    document.querySelector<HTMLElement>(selector)?.scrollIntoView({
-      block: 'nearest',
-      inline: 'nearest',
-      behavior: 'smooth',
-    })
+    const thumb = galleryRef.current?.querySelector<HTMLElement>(selector)
+    const scroller = thumb?.parentElement
+    if (!thumb || !scroller) return
+
+    // Reveal the thumbnail inside its strip without scrolling the whole page.
+    const item = thumb.getBoundingClientRect()
+    const frame = scroller.getBoundingClientRect()
+    const start = vertical ? item.top - frame.top : item.left - frame.left
+    const end = vertical ? item.bottom - frame.bottom : item.right - frame.right
+    const offset = start < 0 ? start : Math.max(0, end)
+    if (!offset) return
+
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+    scroller.scrollBy(vertical ? { top: offset, behavior } : { left: offset, behavior })
   }, [activePhotoIndex, allPhotos.length])
 
   if (!venue) return <Navigate to="/igraonice" replace />
@@ -164,7 +178,7 @@ export default function VenueDetailPage() {
         </div>
 
         {/* Photo viewer: desktop — side rails + square center; mobile — horizontal strip */}
-        <div className="ew-vd-viewer">
+        <div ref={galleryRef} className="ew-vd-viewer">
           <div className="ew-container ew-vd-viewer__inner">
             <div className="ew-vd-viewer__rail ew-vd-viewer__rail--left">
               {leftIndices.map(i => (

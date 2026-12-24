@@ -1,3 +1,4 @@
+import './guestReading.css'
 import { useId, useRef, useState, type CSSProperties } from 'react'
 
 import {
@@ -161,12 +162,6 @@ export default function PublicInvitationHero({
   const frameRef = useRef<HTMLDivElement>(null)
   const titleWrapRef = useRef<HTMLElement>(null)
   const guestHintId = useId()
-  const wrapStyle: CSSProperties | undefined = guestReadingLayout
-    ? { minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere', whiteSpace: 'normal' }
-    : undefined
-  const storySurface: CSSProperties | undefined = guestReadingLayout
-    ? { ...wrapStyle, color: '#202229', backgroundColor: '#fffaf3', borderRadius: '0.85rem', padding: '0.65rem 0.8rem', textShadow: 'none' }
-    : undefined
   const heroTitleRef = useRef<HTMLHeadingElement>(null)
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(venueText)}`
   const titleStyle = {
@@ -182,7 +177,7 @@ export default function PublicInvitationHero({
 
   return (
     <section
-      className="pb-inviteHero pb-inviteHero--storybook"
+      className={`pb-inviteHero pb-inviteHero--storybook${guestReadingLayout ? ' pb-inviteHero--guestReading' : ''}`}
       data-layout-mode={layoutMode}
       data-theme-tab={isBirthInvitation ? 'birth' : 'birthday'}
       aria-label="Hero dio javne rođendanske pozivnice"
@@ -232,13 +227,13 @@ export default function PublicInvitationHero({
             <h1
               ref={heroTitleRef}
               className={`pb-inviteHero__title pb-inviteHero__title--storybook pb-inviteHero__title--${normalizedTitleFont} pb-inviteHero__title--outline-${normalizedTitleOutline} pb-inviteHero__title--size-${normalizedTitleSize}`}
-              style={guestReadingLayout ? { ...titleStyle, ...wrapStyle, color: '#202229', WebkitTextStroke: '0 transparent', textShadow: 'none', backgroundColor: '#fffaf3', borderRadius: '0.85rem', paddingInline: '0.45rem' } : titleStyle}
+              style={titleStyle}
             >
               {celebrantTitle}
             </h1>
           </header>
 
-          <div className={`pb-inviteHero__infoBlock${infoContrastClass}${birthInfoClass}${birthdayInfoClass}`} style={storySurface}>
+          <div className={`pb-inviteHero__infoBlock${infoContrastClass}${birthInfoClass}${birthdayInfoClass}`}>
             <div className="pb-inviteHero__infoRow pb-inviteHero__infoRow--date">
               <span className="pb-inviteHero__infoIcon" aria-hidden>
                 <IconCalendar />
@@ -257,14 +252,14 @@ export default function PublicInvitationHero({
               <span className="pb-inviteHero__infoIcon pb-inviteHero__infoIcon--venue" aria-hidden>
                 <IconPin />
               </span>
-              <span className="pb-inviteHero__infoVenueWrap" style={wrapStyle}>
+              <span className="pb-inviteHero__infoVenueWrap">
                 <span className="pb-inviteHero__infoValue">{venueText}</span>
                 <span className="pb-inviteHero__venueHint">Otvori u Google Maps</span>
               </span>
             </a>
 
             {messageText.trim() ? (
-              <p className={`pb-inviteHero__message pb-inviteHero__message--storybook${birthMessageClass}${birthdayMessageClass}`} style={guestReadingLayout ? { ...wrapStyle, whiteSpace: 'pre-wrap', color: '#202229', textShadow: 'none' } : undefined}>
+              <p className={`pb-inviteHero__message pb-inviteHero__message--storybook${birthMessageClass}${birthdayMessageClass}`}>
                 {messageText}
               </p>
             ) : null}
@@ -289,7 +284,7 @@ export default function PublicInvitationHero({
               >
                 {RSVP_GUEST_HEADLINE}
               </h2>
-              {guestReadingLayout && guestRsvpHint ? <p id={guestHintId} className="pb-inviteHero__rsvpHint pb-inviteHero__rsvpHint--storybook" style={storySurface}>{guestRsvpHint}</p> : null}
+              {guestReadingLayout && guestRsvpHint ? <p id={guestHintId} className="pb-inviteHero__rsvpHint pb-inviteHero__rsvpHint--storybook">{guestRsvpHint}</p> : null}
               <div className="pb-inviteHero__rsvpButtons pb-inviteHero__rsvpButtons--storybook">
                 <button
                   type="button"

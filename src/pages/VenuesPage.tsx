@@ -201,6 +201,7 @@ export default function VenuesPage() {
       </div>
       {showMap && <Suspense fallback={<div className="ew-pp-map" aria-hidden="true" />}>
         <VenuesMap
+          animate={desktopMap}
           venues={filtered}
           userLoc={userLoc}
           region={region}

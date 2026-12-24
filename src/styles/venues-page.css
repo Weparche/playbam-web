@@ -84,3 +84,78 @@
     gap: 18px;
   }
 }
+
+/* Keep the directory list usable before the optional mobile map loads. */
+.ew-vp-directoryMap[hidden] {
+  display: none;
+}
+
+.ew-vp-directoryMap {
+  margin-bottom: 16px;
+  scroll-margin-top: 80px;
+}
+
+.ew-vp-mapToggle {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .ew-vp-page .ew-vp-results-bar {
+    gap: 6px 8px;
+    flex-wrap: wrap;
+  }
+
+  .ew-vp-page .ew-vp-results-bar .ew-vp-count {
+    font-size: 0.875rem;
+  }
+
+  .ew-vp-page .ew-vp-results-bar .ew-vp-sort {
+    font-size: 0.82rem;
+    flex: 1 1 125px;
+    min-width: 0;
+  }
+
+  .ew-vp-mapToggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 10px;
+    min-height: 44px;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}
+
+.ew-vp-page .ew-vp-card {
+  position: relative;
+}
+
+.ew-vp-card__detail {
+  color: inherit;
+  text-decoration: none;
+}
+
+.ew-vp-card__detail::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.ew-vp-card__detail:focus-visible::after {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+
+.ew-vp-page .ew-vp-card__mapFocus {
+  position: relative;
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+}

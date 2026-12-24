@@ -12,8 +12,16 @@ for (const width of [390, 1280]) {
 
     const hint = page.getByText('Termin dogovaraš izravno s igraonicom. Izrada pozivnice ne rezervira termin.')
     await expect(hint).toHaveCount(1)
+    const heading = page.getByRole('heading', { name: 'Plavi Svijet', exact: true })
+    const gallery = page.getByRole('button', { name: /Otvori fotografiju/ })
+    await expect(heading).toBeVisible()
+    await expect(gallery).toBeVisible()
+    expect((await heading.boundingBox())!.y).toBeLessThan((await gallery.boundingBox())!.y)
     const contact = page.getByRole('link', { name: 'Provjeri termin s igraonicom' })
     await expect(contact).toHaveAttribute('href', /^tel:|^https:\/\//)
+    if (width === 390) {
+      expect((await contact.boundingBox())!.y).toBeLessThan((await gallery.boundingBox())!.y)
+    }
     const invites = page.getByRole('link', { name: 'Kreiraj pozivnicu s ovom lokacijom' })
     await expect(invites.last()).toBeVisible()
     const href = await invites.last().getAttribute('href')

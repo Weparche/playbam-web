@@ -7,6 +7,8 @@ import ImageLightbox from '../components/ui/ImageLightbox'
 import { REGIONS, regionForCity, venues } from '../lib/landing-data'
 import { googlePhotoUris, useGooglePlaceEnrichment } from '../lib/useGooglePlaceEnrichment'
 
+import '../styles/venue-detail.css'
+
 const amenityIcons: Record<string, string> = {
   Parking: '🅿',
   Ugostiteljstvo: '🍕',
@@ -130,6 +132,37 @@ export default function VenueDetailPage() {
           </div>
         </div>
 
+        <div className="ew-container ew-vd-profileHeader">
+          <div className="ew-vd-header">
+            <div>
+              <h1 className="ew-h2 ew-vd-title">{venue.name}</h1>
+              <div className="ew-vd-meta">
+                <span className="ew-vd-meta__stars" aria-label={`Ocjena ${displayedRating}`}>
+                  {'★'.repeat(Math.round(displayedRating))}{'☆'.repeat(5 - Math.round(displayedRating))}
+                </span>
+                <span className="ew-vd-meta__rating">{displayedRating.toFixed(1)}</span>
+                <span className="ew-vd-meta__reviews">({displayedReviewCount} recenzija)</span>
+                <span className="ew-vd-meta__sep">·</span>
+                <span className="ew-vd-meta__age">Dob {venue.ageRange} god.</span>
+                <span className="ew-vd-meta__sep">·</span>
+                <span className="ew-vd-meta__city">{venue.city}</span>
+              </div>
+            </div>
+          </div>
+          <div className="ew-vd-mobileQuick">
+            <p>Od <strong>{venue.pricePerChild} €</strong> po djetetu</p>
+            <a
+              href={availabilityHref}
+              target={availabilityExternal ? '_blank' : undefined}
+              rel={availabilityExternal ? 'noopener noreferrer' : undefined}
+              className="ew-btn-primary"
+            >
+              {phoneHref || displayedWebsite ? 'Provjeri termin s igraonicom' : 'Vidi kontakt i lokaciju'}
+            </a>
+            <small>Termin dogovaraš izravno s igraonicom.</small>
+          </div>
+        </div>
+
         {/* Photo viewer: desktop — side rails + square center; mobile — horizontal strip */}
         <div className="ew-vd-viewer">
           <div className="ew-container ew-vd-viewer__inner">
@@ -207,24 +240,6 @@ export default function VenueDetailPage() {
 
             {/* Main content */}
             <div className="ew-vd-main">
-
-              {/* Header */}
-              <div className="ew-vd-header">
-                <div>
-                  <h1 className="ew-h2 ew-vd-title">{venue.name}</h1>
-                  <div className="ew-vd-meta">
-                    <span className="ew-vd-meta__stars" aria-label={`Ocjena ${displayedRating}`}>
-                      {'★'.repeat(Math.round(displayedRating))}{'☆'.repeat(5 - Math.round(displayedRating))}
-                    </span>
-                    <span className="ew-vd-meta__rating">{displayedRating.toFixed(1)}</span>
-                    <span className="ew-vd-meta__reviews">({displayedReviewCount} recenzija)</span>
-                    <span className="ew-vd-meta__sep">·</span>
-                    <span className="ew-vd-meta__age">Dob {venue.ageRange} god.</span>
-                    <span className="ew-vd-meta__sep">·</span>
-                    <span className="ew-vd-meta__city">{venue.city}</span>
-                  </div>
-                </div>
-              </div>
 
               {/* Description */}
               <p className="ew-vd-desc">{venue.description}</p>
@@ -390,7 +405,7 @@ export default function VenueDetailPage() {
                   href={availabilityHref}
                   target={availabilityExternal ? '_blank' : undefined}
                   rel={availabilityExternal ? 'noopener noreferrer' : undefined}
-                  className="ew-btn-primary ew-vd-sidebar__cta"
+                  className="ew-btn-primary ew-vd-sidebar__cta ew-vd-sidebar__availability"
                 >
                   {phoneHref || displayedWebsite ? 'Provjeri termin s igraonicom' : 'Vidi kontakt i lokaciju'}
                 </a>
